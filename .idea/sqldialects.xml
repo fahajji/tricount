@@ -3,6 +3,7 @@
   <component name="SqlDialectMappings">
     <file url="file://$PROJECT_DIR$/backend/01_init.sql" dialect="PostgreSQL" />
     <file url="file://$PROJECT_DIR$/backend/02_security.sql" dialect="PostgreSQL" />
+    <file url="file://$PROJECT_DIR$/backend/03_tables_and_data.sql" dialect="PostgreSQL" />
     <file url="PROJECT" dialect="PostgreSQL" />
   </component>
 </project>
