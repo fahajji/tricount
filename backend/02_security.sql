@@ -116,10 +116,41 @@ $$ language plpgsql security definer;
 grant execute on function is_email_available to anon;
 
 /**************************************************************
+ Fonction qui permet de vérifier si un full_name est disponible
+ **************************************************************/
+
+create or replace function is_full_name_available(pseudo text) returns boolean as
+$$
+begin
+    return not exists(select 1 from users where users.full_name = is_full_name_available.pseudo);
+end
+$$ language plpgsql security definer;
+
+grant execute on function is_full_name_available to anon;
+    
+/**************************************************************
  Fonction signup
  **************************************************************/
 
 --TODO: à implémenter
+
+create or replace function signup(email text, password text, full_name text, iban text)
+    returns void
+as
+$$
+begin
+    if not is_email_available(email) then
+        raise exception 'User ''%'' already exists', email;
+
+    elsif not is_full_name_available(full_name) then
+        raise exception 'User ''%'' already exists', full_name;
+
+    end if;
+
+    insert into users (email, password, full_name, iban)
+    values (signup.email, signup.password, signup.full_name, signup.iban);
+end;
+$$ language plpgsql;
 
 /**************************************************************
  Fonctions utilitaires vàv de la sécurité
