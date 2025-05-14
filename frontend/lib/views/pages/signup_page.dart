@@ -28,6 +28,16 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     );
     _emailController.onAfterValidated = () => setState(() {});
 
+    _fullNameController = ValidatingTextEditingController(
+      /*validator: User.validateEmail(email),
+      asyncValidator: User.validatePseudoUnicity,*/
+    );
+    
+    _ibanController = ValidatingTextEditingController(
+      /*validator: User.validateEmail(email),
+      asyncValidator: User.validatePseudoUnicity,*/
+    );
+    
     _passwordController =
         ValidatingTextEditingController(validator: User.validatePassword);
     _passwordController.onAfterValidated = () => setState(() {});
@@ -117,7 +127,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
       BuildContext context, Future<void> Function(String) onFieldSubmitted) {
     return TextFormField(
       autofocus: true,
-      controller: _emailController,
+      controller: _fullNameController,
       autovalidateMode: AutovalidateMode.onUserInteraction,
       keyboardType: TextInputType.name,
       onFieldSubmitted: onFieldSubmitted,
@@ -133,7 +143,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
       BuildContext context, Future<void> Function(String) onFieldSubmitted) {
     return TextFormField(
       autofocus: true,
-      controller: _emailController,
+      controller: _ibanController,
       autovalidateMode: AutovalidateMode.onUserInteraction,
       keyboardType: TextInputType.name,
       onFieldSubmitted: onFieldSubmitted,
@@ -182,7 +192,9 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   Future<void> _submitForm(BuildContext context) async {
     if (!await _validateForm()) return;
     await ref.read(securityProvider.notifier).signup(
-      pseudo: _emailController.text.trim(),
+      email: _emailController.text.trim(),
+      fullName: _fullNameController.text.trim(),
+      iban: _ibanController.text.trim(),
       password: _passwordController.text,
     );
     if (context.mounted) {

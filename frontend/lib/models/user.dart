@@ -1,3 +1,5 @@
+import 'package:prbd_2425_g01/models/security.dart';
+
 class User {
 
   static String? validateEmail(String? email) {
@@ -5,12 +7,12 @@ class User {
     return null;
   }
 
-/*  static Future<String?> validatePseudoUnicity(String? value) async {
-    var res = await Security.checkPseudoAvailable(
-      pseudo: value?.trim(),
+  static Future<String?> validateEmailUnicity(String? value) async {
+    var res = await Security.checkEmailAvailable(
+      email: value?.trim(),
     );
     return res ? null : 'not available';
-  }*/
+  }
     
   
   static String? validateFullName(String? fullName) {
