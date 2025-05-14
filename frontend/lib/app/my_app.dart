@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:prbd_2425_g01/views/pages/test_page.dart';
+import 'package:prbd_2425_g01/views/pages/signup_page.dart';
+
+
 
 class MyApp extends ConsumerWidget {
   const MyApp({super.key});
@@ -15,7 +18,7 @@ class MyApp extends ConsumerWidget {
       ),
       initialRoute: '/test',
       routes: {
-        '/test': (context) => TestPage(),
+        '/test': (context) => SignupPage(),
       },
     );
   }

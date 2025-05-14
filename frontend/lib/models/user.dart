@@ -4,6 +4,13 @@ class User {
     if (email == null || email.isEmpty) return 'required';
     return null;
   }
+
+/*  static Future<String?> validatePseudoUnicity(String? value) async {
+    var res = await Security.checkPseudoAvailable(
+      pseudo: value?.trim(),
+    );
+    return res ? null : 'not available';
+  }*/
     
   
   static String? validateFullName(String? fullName) {

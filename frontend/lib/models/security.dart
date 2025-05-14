@@ -1,0 +1,51 @@
+import 'dart:convert';
+
+import 'package:prbd_2425_g01/core/services/api_client.dart';
+
+class Security {
+  static Future<String?> login(String pseudo, String password) async {
+    final response = await ApiClient.post(
+      'login',
+      body: json.encode({'pseudo': pseudo, 'password': password}),
+      anonymous: true,
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Failed to login');
+    }
+    final dynamic body = json.decode(response.body);
+    String token = body['token'];
+    return token;
+  }
+
+  static Future<bool> checkPseudoAvailable({
+    String? pseudo,
+  }) async {
+    final response = await ApiClient.post(
+      'is_pseudo_available',
+      body: json.encode({'pseudo': pseudo}),
+      anonymous: true,
+    );
+    final dynamic body = json.decode(response.body);
+    if (response.statusCode != 200) {
+      throw Exception('Failed to validate pseudo\n\n${body['message']}');
+    }
+    return body;
+  }
+
+  static Future<void> signup({
+    required String pseudo,
+    required String password,
+  }) async {
+    final response = await ApiClient.post(
+      'signup',
+      body: json.encode({
+        'pseudo': pseudo,
+        'password': password,
+      }),
+      anonymous: true,
+    );
+    if (response.statusCode != 204) {
+      throw Exception('Failed to signup\n\n${response.body}');
+    }
+  }
+}
