@@ -153,6 +153,8 @@ begin
 end;
 $$ language plpgsql;
 
+grant execute on function signup to anon;
+
 /**************************************************************
  Fonctions utilitaires vàv de la sécurité
  **************************************************************/
