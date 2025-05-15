@@ -27,6 +27,7 @@ create table users
     email     varchar(256) not null,
     password  varchar(512) not null,
     full_name varchar(256) not null,
+        check (length(trim(full_name)) >= 3),
     iban      varchar(256) null,
     role      role_type    not null default 'basic_user'
 );
@@ -119,10 +120,10 @@ grant execute on function is_email_available to anon;
  Fonction qui permet de vérifier si un full_name est disponible
  **************************************************************/
 
-create or replace function is_full_name_available(pseudo text) returns boolean as
+create or replace function is_full_name_available(full_name text) returns boolean as
 $$
 begin
-    return not exists(select 1 from users where users.full_name = is_full_name_available.pseudo);
+    return not exists(select 1 from users where users.full_name = is_full_name_available.full_name);
 end
 $$ language plpgsql security definer;
 

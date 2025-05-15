@@ -23,20 +23,21 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     super.initState();
 
     _emailController = ValidatingTextEditingController(
-      /*validator: User.validateEmail(email),
-      asyncValidator: User.validatePseudoUnicity,*/
+      validator: User.validateEmail,
+      asyncValidator: User.validateEmailUnicity,
     );
     _emailController.onAfterValidated = () => setState(() {});
 
     _fullNameController = ValidatingTextEditingController(
-      /*validator: User.validateEmail(email),
-      asyncValidator: User.validatePseudoUnicity,*/
+      validator: User.validateFullName,
+      asyncValidator: User.validateFullNameUnicity,
     );
-    
+    _fullNameController.onAfterValidated = () => setState(() {});
+
+
     _ibanController = ValidatingTextEditingController(
-      /*validator: User.validateEmail(email),
-      asyncValidator: User.validatePseudoUnicity,*/
-    );
+      validator: User.validateIban); 
+    _ibanController.onAfterValidated = () => setState(() {});
     
     _passwordController =
         ValidatingTextEditingController(validator: User.validatePassword);
@@ -134,7 +135,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
       decoration: InputDecoration(
         labelText: 'Full Name (*)',
         border: OutlineInputBorder(),
-        errorText: _emailController.errorText,
+        errorText: _fullNameController.errorText,
       ),
     );
   }
@@ -148,9 +149,9 @@ class _SignupPageState extends ConsumerState<SignupPage> {
       keyboardType: TextInputType.name,
       onFieldSubmitted: onFieldSubmitted,
       decoration: InputDecoration(
-        labelText: 'IBAN (*)',
+        labelText: 'IBAN',
         border: OutlineInputBorder(),
-        errorText: _emailController.errorText,
+        errorText: _ibanController.errorText,
       ),
     );
   }

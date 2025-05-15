@@ -25,6 +25,23 @@ class User {
     }
   }
 
+  static Future<String?> validateFullNameUnicity(String? value) async {
+    var res = await Security.checkFullNameAvailable(
+      fullName: value?.trim(),
+    );
+    return res ? null : 'not available';
+  }
+
+  static String? validateIban(String? value) {
+    if (value == null || value.trim().isEmpty) return 'required';
+
+    final pattern = RegExp(r'^[A-Z]{2}\d{2}(?:\s\d{4}){3}$');
+    if (!pattern.hasMatch(value.trim())) return 'invalid IBAN format';
+
+    return null;
+  }
+
+
   static String? validatePassword(String? value) {
     if (value == null || value.isEmpty) return 'required';
     return null;
