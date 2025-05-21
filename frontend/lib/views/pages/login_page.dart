@@ -91,6 +91,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   DebugPanel(
                     loginAction: _login,
                     users: ['bepenelle@epfc.eu', 'boverhaegen@epfc.eu', 'gedielman@epfc.eu', 'admin@epfc.eu'],
+                    reset: 'Reset Database',
                   )
                 ],
               ],

@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 class DebugPanel extends StatelessWidget {
   final Function loginAction;
   final List<String> users;
+  final String reset;
 
   DebugPanel({
     required this.loginAction,
     required this.users,
+    required this.reset,
   });
 
   @override

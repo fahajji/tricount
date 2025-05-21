@@ -151,7 +151,7 @@ begin
     insert into users (email, password, full_name, iban)
     values (signup.email, signup.password, signup.full_name, signup.iban);
 end;
-$$ language plpgsql;
+$$ language plpgsql security definer;
 
 grant execute on function signup to anon;
 
