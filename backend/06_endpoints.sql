@@ -1,34 +1,112 @@
-set search_path to public, auth;
+drop function if exists get_my_tricounts() cascade;
+
+drop type if exists tricount_type cascade;
+drop type if exists participant_type cascade;
+drop type if exists operation_type cascade;
+drop type if exists repartition_type cascade;
+
+
+-- Étape 2 : Création des types
+create type repartition_type as (
+                                    users int,
+                                    weight int
+                                );
+
+create type operation_type as (
+                                  id int,
+                                  title text,
+                                  amount numeric,
+                                  operation_date date,
+                                  initiator int,
+                                  created_at timestamp,
+                                  repartitions repartition_type[]
+                              );
+
+create type participant_type as (
+                                    id int,
+                                    email text,
+                                    full_name text,
+                                    iban text,
+                                    role text
+                                );
+
+create type tricount_type as (
+                                 id int,
+                                 title text,
+                                 description text,
+                                 created_at timestamp,
+                                 creator int,
+                                 participants participant_type[],
+                                 operations operation_type[]
+                             );
+
 create or replace function get_my_tricounts()
-    returns table (
-                      id          int,
-                      title       varchar,
-                      description varchar,
-                      created_at  timestamp,
-                      creator     int
-                  ) as
+    returns setof tricount_type as
 $$
 declare
-    current_email   text := current_setting('jwt.claims.sub', true);
+    current_email text := auth.email();
     current_user_id int;
+    tricount_row record;
+    participant_array participant_type[];
+    operation_array operation_type[];
 begin
-    set search_path to public, auth;
+    if current_email is null then
+        raise exception 'JWT manquant ou invalide';
+    end if;
 
-    select id into current_user_id
-    from public.users
-    where email = current_email;
+    select u.id into current_user_id
+    from users u
+    where u.email = current_email;
 
     if current_user_id is null then
         raise exception 'Utilisateur introuvable pour l''email: %', current_email;
     end if;
 
-    return query
+    for tricount_row in
         select distinct t.id, t.title, t.description, t.created_at, t.creator
         from tricounts t
-                 left join public.participants p on p.tricount_id = t.id
+                 left join participants p on p.tricount_id = t.id
         where t.creator = current_user_id
-           or p.user_id = current_user_id;
+           or p.user_id = current_user_id
+        loop
+            -- Participants enrichis
+            select array_agg(row(u.id, u.email, u.full_name, u.iban, u.role)::participant_type)
+            into participant_array
+            from participants p
+                     join users u on u.id = p.user_id
+            where p.tricount_id = tricount_row.id;
+
+            -- Opérations enrichies
+            select array_agg(op_row) into operation_array
+            from (
+                     select
+                         o.id,
+                         o.title,
+                         o.amount,
+                         o.operation_date,
+                         o.initiator,
+                         o.created_at,
+                         (
+                             select array_agg(row(r.user_id, r.weight)::repartition_type)
+                             from repartitions r
+                             where r.operation_id = o.id
+                         ) as repartitions
+                     from operations o
+                     where o.tricount_id = tricount_row.id
+                 ) as op_row;
+
+            -- Retour du tricount enrichi
+            return next (
+                         tricount_row.id,
+                         tricount_row.title,
+                         tricount_row.description,
+                         tricount_row.created_at,
+                         tricount_row.creator,
+                         participant_array,
+                         operation_array
+                )::tricount_type;
+        end loop;
 end;
 $$ language plpgsql stable security definer;
+grant execute on function get_my_tricounts() to admin;
 
-grant execute on function get_my_tricounts to authenticated;
