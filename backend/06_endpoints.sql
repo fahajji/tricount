@@ -41,7 +41,7 @@ create type tricount_type as (
                                  id int,
                                  title text,
                                  description text,
-                                 created_at timestamp,
+                                 created_at date,
                                  creator int,
                                  participants participant_type[],
                                  operations operation_type[]
@@ -243,5 +243,321 @@ end;
 $$ language plpgsql stable security definer;
 
 grant execute on function check_tricount_title_available(text, int) to authenticated;
+
+/**************************************************************
+  Function save_tricount
+ **************************************************************/
+
+create or replace function save_tricount(
+    id int,
+    title text,
+    description text,
+    participants int[],
+    creator int
+)
+    returns tricount_type as
+$$
+declare
+    v_new tricounts;
+    v_created_at timestamp := now();
+    v_participants participant_type[] := '{}';
+    v_operations operation_type[] := '{}';
+    p int;
+begin
+    -- Création ou mise à jour du tricount
+    if id is null or id = 0 then
+        insert into tricounts(title, description, creator, created_at)
+        values (title, description, creator, v_created_at)
+        returning * into v_new;
+    else
+        update tricounts
+        set title = title,
+            description = description,
+            creator = creator
+        where tricounts.id = id
+        returning * into v_new;
+
+        if not found then
+            raise exception 'Aucun tricount avec id % trouvé pour mise à jour', id;
+        end if;
+    end if;
+
+    -- Ajout des participants s’ils sont fournis
+    if participants is not null then
+        foreach p in array participants loop
+                insert into participants(tricount_id, user_id)
+                values (v_new.id, p)
+                on conflict do nothing;
+            end loop;
+    end if;
+
+    -- Charger les participants enrichis
+    select array_agg(row(u.id, u.email, u.full_name, u.iban, u.role)::participant_type)
+    into v_participants
+    from participants p
+             join users u on u.id = p.user_id
+    where p.tricount_id = v_new.id;
+
+    -- Retourner le tricount enrichi
+    return (
+            v_new.id,
+            v_new.title,
+            v_new.description,
+            v_new.created_at,
+            v_new.creator,
+            v_participants,
+            v_operations
+        )::tricount_type;
+end;
+$$ language plpgsql stable security definer;
+
+grant execute on function save_tricount(int, text, text, int[], int) to authenticated;
+
+
+/**************************************************************
+  Function delete_tricount
+ **************************************************************/
+
+create or replace function delete_tricount(
+    tricount_id int
+)
+    returns int as
+$$
+declare
+    v_tricount tricounts;
+    v_email text := auth.email(); -- récupère l'email de l'utilisateur connecté
+    v_user_id int;
+begin
+    -- Récupère l'ID de l'utilisateur à partir de son email
+    select id into v_user_id
+    from users
+    where email = v_email;
+
+    if not found then
+        raise exception 'access denied'
+            using errcode = 'P0001';
+    end if;
+
+    -- Vérifie que le tricount existe
+    select * into v_tricount
+    from tricounts
+    where id = tricount_id;
+
+    if not found then
+        raise exception 'tricount not found'
+            using errcode = 'P0001';
+    end if;
+
+    -- Vérifie que l'utilisateur est bien le créateur
+    if v_tricount.creator <> v_user_id then
+        raise exception 'access denied'
+            using errcode = 'P0001';
+    end if;
+
+    -- Supprime le tricount
+    delete from tricounts
+    where id = tricount_id;
+
+    return 1;
+end;
+$$ language plpgsql stable security definer;
+
+grant execute on function delete_tricount(int) to authenticated;
+
+/**************************************************************
+  Function delete_tricount
+ **************************************************************/
+
+create or replace function save_operation(
+    id int,
+    title text,
+    amount numeric,
+    operation_date date,
+    tricount_id int,
+    initiator int,
+    repartitions jsonb
+)
+    returns jsonb as
+$$
+declare
+    v_op operations;
+    v_created_at timestamp := now();
+    v_id int := id;
+    v_title text := title;
+    v_amount numeric := amount;
+    v_operation_date date := operation_date;
+    v_tricount_id int := tricount_id;
+    v_initiator int := initiator;
+begin
+    if jsonb_array_length(repartitions) = 0 then
+        raise exception 'An operation must have at least one repartition';
+    end if;
+
+    if v_id is null or v_id = 0 then
+        insert into operations(title, amount, operation_date, tricount_id, initiator, created_at)
+        values (v_title, v_amount, v_operation_date, v_tricount_id, v_initiator, v_created_at)
+        returning * into v_op;
+    else
+        update operations o
+        set title = v_title,
+            amount = v_amount,
+            operation_date = v_operation_date,
+            tricount_id = v_tricount_id,
+            initiator = v_initiator
+        where o.id = v_id
+        returning * into v_op;
+
+        if not found then
+            raise exception 'Operation not found';
+        end if;
+
+        delete from repartitions r where r.operation_id = v_id;
+    end if;
+
+    -- Insérer les répartitions
+    insert into repartitions(operation_id, user_id, weight)
+    select v_op.id,
+           (r ->> 'user')::int,
+           (r ->> 'weight')::int
+    from jsonb_array_elements(repartitions) as r;
+
+    -- Construire le retour
+    return jsonb_build_object(
+            'id', v_op.id,
+            'title', v_op.title,
+            'amount', v_op.amount,
+            'operation_date', to_char(v_op.operation_date, 'YYYY-MM-DD'),
+            'initiator', v_op.initiator,
+            'created_at', v_op.created_at,
+            'repartitions', (
+                select jsonb_agg(jsonb_build_object(
+                        'user', user_id,
+                        'weight', weight
+                                 ))
+                from repartitions
+                where operation_id = v_op.id
+            )
+           );
+end;
+$$ language plpgsql volatile security definer;
+
+grant execute on function save_operation(int, text, numeric, date, int, int, jsonb) to authenticated;
+
+
+/**************************************************************
+  Function delete_operation
+ **************************************************************/
+
+create or replace function delete_operation(
+    id int
+)
+    returns int as
+$$
+begin
+    -- Suppression des repartitions liées à l'opération
+    delete from repartitions where operation_id = delete_operation.id;
+
+    -- Vérifier si l'opération existe, avec alias explicite
+    if not exists (select 1 from operations o where o.id = delete_operation.id) then
+        raise exception 'operation not found';
+    end if;
+
+    -- Suppression de l'opération
+    delete from operations o where o.id = delete_operation.id;
+
+    return 1;
+end;
+$$ language plpgsql volatile security definer;
+
+grant execute on function delete_operation(int) to authenticated;
+
+
+/**************************************************************
+  Function get_tricount_balance
+ **************************************************************/
+
+create or replace function get_tricount_balance(tricount_id int)
+    returns jsonb as
+$$
+declare
+    creator_email text;
+    participant_emails text[];
+    caller_email text := auth.email();
+begin
+    -- Récupérer email creator
+    select u.email into creator_email
+    from tricounts t
+             join users u on u.id = t.creator
+    where t.id = get_tricount_balance.tricount_id;
+
+    if creator_email is null then
+        raise exception 'tricount not found';
+    end if;
+
+    -- Récupérer emails participants
+    select array_agg(u.email) into participant_emails
+    from participants p
+             join users u on u.id = p.user_id
+    where p.tricount_id = get_tricount_balance.tricount_id;
+
+    -- Vérifier l'accès
+    if caller_email is null or (caller_email <> creator_email and not caller_email = any(participant_emails)) then
+        raise exception 'access denied';
+    end if;
+
+    -- Calcul du solde
+    return (
+        select jsonb_agg(
+                       jsonb_build_object(
+                               'user', u.id,
+                               'paid', coalesce(paid_sum, 0),
+                               'due', coalesce(due_sum, 0),
+                               'balance', coalesce(paid_sum, 0) - coalesce(due_sum, 0)
+                       )
+               )
+        from users u
+                 left join (
+            select o.initiator as user_id, sum(o.amount) as paid_sum
+            from operations o
+            where o.tricount_id = get_tricount_balance.tricount_id
+            group by o.initiator
+        ) paid on paid.user_id = u.id
+                 left join (
+            select r.user_id, sum(r.weight * (o.amount / w.total_weight)) as due_sum
+            from repartitions r
+                     join operations o on o.id = r.operation_id
+                     join (
+                select operation_id, sum(weight) as total_weight
+                from repartitions
+                group by operation_id
+            ) w on w.operation_id = r.operation_id
+            where o.tricount_id = get_tricount_balance.tricount_id
+            group by r.user_id
+        ) due on due.user_id = u.id
+        where exists (
+            select 1 from participants p where p.user_id = u.id and p.tricount_id = get_tricount_balance.tricount_id
+        )
+    );
+end;
+$$ language plpgsql stable security definer;
+
+grant execute on function delete_operation(int) to authenticated;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
