@@ -7,6 +7,13 @@ drop type if exists repartition_type cascade;
 
 
 -- Étape 2 : Création des types
+create type user_type as (
+                             id int,
+                             email text,
+                             full_name text,
+                             iban text,
+                             role text
+                         );
 create type repartition_type as (
                                     users int,
                                     weight int
@@ -39,6 +46,11 @@ create type tricount_type as (
                                  participants participant_type[],
                                  operations operation_type[]
                              );
+
+
+/**************************************************************
+  Function get_my_tricounts
+ **************************************************************/
 
 create or replace function get_my_tricounts()
     returns setof tricount_type as
@@ -109,4 +121,127 @@ begin
 end;
 $$ language plpgsql stable security definer;
 grant execute on function get_my_tricounts() to admin;
+
+/**************************************************************
+  Function get_user_data
+ **************************************************************/
+
+create or replace function get_user_data()
+    returns user_type
+as
+$$
+declare
+    current_email text := auth.email();
+    user_record user_type;
+begin
+    if current_email is null then
+        raise exception 'JWT manquant ou invalide';
+    end if;
+
+    select u.id, u.email, u.full_name, u.iban, u.role
+    into user_record
+    from users u
+    where u.email = current_email;
+
+    if user_record.id is null then
+        raise exception 'Utilisateur introuvable pour l''email: %', current_email;
+    end if;
+
+    return user_record;
+end;
+$$ language plpgsql stable security definer;
+
+grant execute on function get_user_data() to authenticated;
+
+
+/**************************************************************
+  Function check_email_available
+ **************************************************************/
+
+create or replace function check_email_available(
+    email text,
+    user_id int default null  -- paramètre optionnel
+)
+    returns boolean as
+$$
+declare
+    cnt int;
+begin
+    select count(*) into cnt
+    from users
+    where users.email = check_email_available.email  -- Désambiguïsation nécessaire
+      and (user_id is null or users.id <> check_email_available.user_id);
+
+    return cnt = 0;
+end;
+$$ language plpgsql stable security definer;
+
+grant execute on function check_email_available(text, int) to public;
+
+
+
+/**************************************************************
+  Function check_full_name_available
+ **************************************************************/
+
+create or replace function check_full_name_available(
+    full_name text,
+    user_id int default null
+)
+    returns boolean as
+$$
+declare
+    cnt int;
+begin
+    select count(*) into cnt
+    from users
+    where users.full_name = check_full_name_available.full_name
+      and (check_full_name_available.user_id is null or users.id <> check_full_name_available.user_id);
+
+    return cnt = 0;
+end;
+$$ language plpgsql stable security definer;
+
+grant execute on function check_full_name_available(text, int) to public;
+
+/**************************************************************
+  Function get_all_users
+ **************************************************************/
+
+create or replace function get_all_users()
+    returns setof users as
+$$
+begin
+    return query
+        select *
+        from users;
+end;
+$$ language plpgsql stable security definer;
+
+grant execute on function get_all_users() to authenticated;
+
+/**************************************************************
+  Function check_tricount_title_available
+ **************************************************************/
+
+create or replace function check_tricount_title_available(
+    title text,
+    tricount_id int default null
+)
+    returns boolean as
+$$
+declare
+    cnt int;
+begin
+    select count(*) into cnt
+    from tricounts
+    where lower(tricounts.title) = lower(check_tricount_title_available.title)
+      and (check_tricount_title_available.tricount_id is null or tricounts.id <> check_tricount_title_available.tricount_id);
+
+    return cnt = 0;
+end;
+$$ language plpgsql stable security definer;
+
+grant execute on function check_tricount_title_available(text, int) to authenticated;
+
 
