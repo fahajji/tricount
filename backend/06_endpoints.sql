@@ -120,7 +120,7 @@ begin
         end loop;
 end;
 $$ language plpgsql stable security definer;
-grant execute on function get_my_tricounts() to admin;
+grant execute on function get_my_tricounts() to public;
 
 /**************************************************************
   Function get_user_data
@@ -209,16 +209,24 @@ grant execute on function check_full_name_available(text, int) to public;
  **************************************************************/
 
 create or replace function get_all_users()
-    returns setof users as
+    returns table (
+                      id int,
+                      email varchar,
+                      full_name varchar,
+                      iban varchar,
+                      role role_type
+                  )
+as
 $$
 begin
     return query
-        select *
+        select users.id, users.email, users.full_name, users.iban, users.role
         from users;
 end;
 $$ language plpgsql stable security definer;
 
 grant execute on function get_all_users() to authenticated;
+
 
 /**************************************************************
   Function check_tricount_title_available
@@ -510,9 +518,9 @@ begin
         select jsonb_agg(
                        jsonb_build_object(
                                'user', u.id,
-                               'paid', coalesce(paid_sum, 0),
-                               'due', coalesce(due_sum, 0),
-                               'balance', coalesce(paid_sum, 0) - coalesce(due_sum, 0)
+                               'paid', round(coalesce(paid_sum, 0)::numeric, 2),
+                               'due', round(coalesce(due_sum, 0)::numeric, 2),
+                               'balance', round((coalesce(paid_sum, 0) - coalesce(due_sum, 0))::numeric, 2)
                        )
                )
         from users u
@@ -541,7 +549,7 @@ begin
 end;
 $$ language plpgsql stable security definer;
 
-grant execute on function delete_operation(int) to authenticated;
+grant execute on function get_tricount_balance(int) to public;
 
 
 

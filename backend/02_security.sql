@@ -128,6 +128,30 @@ end
 $$ language plpgsql security definer;
 
 grant execute on function is_full_name_available to anon;
+
+/**************************************************************
+ Fonction qui permet de vérifier le mot de passe
+ **************************************************************/
+
+create or replace function is_valid_password(password text)
+    returns boolean as
+$$
+begin
+    if password is null
+        or length(password) < 8
+        or password !~ '[0-9]'
+        or password !~ '[A-Z]'
+        or password !~ '[a-z]'
+        or password !~ '[^a-zA-Z0-9]' then
+        return false;
+    end if;
+
+    return true;
+end;
+$$ language plpgsql security definer;
+
+grant execute on function is_valid_password to anon;
+
     
 /**************************************************************
  Fonction signup
@@ -140,6 +164,12 @@ create or replace function signup(email text, password text, full_name text, iba
 as
 $$
 begin
+
+    if not is_valid_password(password) then
+    raise exception
+        'Password must be at least 8 characters long and contain at least one digit, one uppercase letter, one lowercase letter and one special character';
+    end if;
+
     if not is_email_available(email) then
         raise exception 'User ''%'' already exists', email;
 
