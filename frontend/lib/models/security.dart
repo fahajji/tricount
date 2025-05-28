@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'package:prbd_2425_g01/core/services/api_client.dart';
 
 class Security {
-  static Future<String?> login(String pseudo, String password) async {
+  static Future<String?> login(String email, String password) async {
     final response = await ApiClient.post(
       'login',
-      body: json.encode({'pseudo': pseudo, 'password': password}),
+      body: json.encode({'email': email, 'password': password}),
       anonymous: true,
     );
     if (response.statusCode != 200) {

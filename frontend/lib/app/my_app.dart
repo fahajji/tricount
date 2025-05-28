@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:prbd_2425_g01/views/pages/login_page.dart';
 import 'package:prbd_2425_g01/views/pages/signup_page.dart';
-
-
+import 'package:prbd_2425_g01/views/pages/tricount_list_page.dart';
 
 class MyApp extends ConsumerWidget {
   const MyApp({super.key});
@@ -20,6 +19,7 @@ class MyApp extends ConsumerWidget {
       routes: {
         '/login': (context) => LoginPage(),
         '/signup': (context) => SignupPage(),
+        '/home': (context) => TricountListPage(),
       },
     );
   }

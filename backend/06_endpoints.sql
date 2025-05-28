@@ -260,38 +260,61 @@ create or replace function save_tricount(
     id int,
     title text,
     description text,
-    participants int[],
-    creator int
+    participants int[]
 )
     returns tricount_type as
 $$
 declare
     v_new tricounts;
     v_created_at timestamp := now();
+    v_email text := auth.email();
+    v_creator int;
     v_participants participant_type[] := '{}';
     v_operations operation_type[] := '{}';
     p int;
+    v_existing_participants int[];
 begin
+    if v_email is null then
+        raise exception 'authentication required';
+    end if;
+
+    -- Récupère l'id de l'utilisateur connecté
+    select u.id into v_creator from users u where u.email = v_email;
+
+    if v_creator is null then
+        raise exception 'user not found for email %', v_email;
+    end if;
+
     -- Création ou mise à jour du tricount
     if id is null or id = 0 then
-        insert into tricounts(title, description, creator, created_at)
-        values (title, description, creator, v_created_at)
+        insert into tricounts(title, description, created_at, creator)
+        values (title, description, v_created_at, v_creator)
         returning * into v_new;
     else
         update tricounts
-        set title = title,
-            description = description,
-            creator = creator
-        where tricounts.id = id
+        set title = save_tricount.title,
+            description = save_tricount.description
+        where tricounts.id = save_tricount.id and creator = v_creator
         returning * into v_new;
 
         if not found then
-            raise exception 'Aucun tricount avec id % trouvé pour mise à jour', id;
+            raise exception 'Aucun tricount avec id % trouvé ou vous n''êtes pas le créateur', id;
         end if;
     end if;
 
-    -- Ajout des participants s’ils sont fournis
+    -- Protection : le créateur ne peut pas être retiré des participants (que en update)
     if participants is not null then
+        if id is not null and id != 0 then
+            if not v_creator = any(participants) then
+                raise exception 'You cannot remove the participation of the owner of a tricount';
+            end if;
+
+            -- Supprime les participants actuels sauf le créateur
+            delete from participants
+            where tricount_id = v_new.id and user_id <> v_creator;
+        end if;
+
+        -- Ajoute tous les participants (y compris le créateur si ce n’est pas déjà fait)
         foreach p in array participants loop
                 insert into participants(tricount_id, user_id)
                 values (v_new.id, p)
@@ -306,7 +329,6 @@ begin
              join users u on u.id = p.user_id
     where p.tricount_id = v_new.id;
 
-    -- Retourner le tricount enrichi
     return (
             v_new.id,
             v_new.title,
@@ -317,9 +339,11 @@ begin
             v_operations
         )::tricount_type;
 end;
-$$ language plpgsql stable security definer;
+$$ language plpgsql volatile security definer;
 
-grant execute on function save_tricount(int, text, text, int[], int) to authenticated;
+
+grant execute on function save_tricount(int, text, text, int[]) to authenticated;
+
 
 
 /**************************************************************
