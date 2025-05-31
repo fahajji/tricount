@@ -15,7 +15,7 @@ class Security {
     final dynamic body = json.decode(response.body);
     String token = body['token'];
     return token;
-  }
+  } 
 
   static Future<bool> checkEmailAvailable({
     String? email,

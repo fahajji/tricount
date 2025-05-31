@@ -130,7 +130,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     if (!context.mounted) return;
 
     securityState.when(
-      data: (_) => Navigator.pushReplacementNamed(context, '/home'),
+      data: (_) => Navigator.pushReplacementNamed(context, '/tricounts'),
       error: (error, _) => DialogBox(
         title: 'Login failed',
         message: 'Bad email and/or password!',

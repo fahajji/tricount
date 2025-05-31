@@ -79,6 +79,7 @@ create or replace function
 $$
 declare
     role   name;
+    user_id integer;
     result auth.jwt_token;
 begin
     -- check email and password
@@ -89,11 +90,12 @@ begin
         raise invalid_password using message = 'invalid user or password';
     end if;
 
-    select users.role from users where users.email = login.email into role;
+    select users.role, users.id from users where users.email = login.email into role, user_id;
 
     select auth.sign(row_to_json(r), '94VEF6BGSV4MHACYQYWYZZXILQR7412Z') as token
     from (select role                                              as role,
                  email                                             as sub,
+                 user_id                                           as user_id,
                  -- valid for 24 hours
                  extract(epoch from now())::integer + 24 * 60 * 60 as exp) r
     into result;
@@ -202,6 +204,18 @@ end;
 $$ language plpgsql;
 
 /*
+ Retourne l'id de l'utilisateur connecté via JWT
+ */
+
+create or replace function auth.id()
+    returns int as
+$$
+begin
+    return current_setting('request.jwt.claims', true)::json ->> 'user_id';
+end;
+$$ language plpgsql;
+
+/*
  Retourne le rôle de l'utilisateur connecté via JWT
  */
 
@@ -274,14 +288,15 @@ create or replace function auth.login_for_test(email text) returns void as
 $$
 declare
     role text;
+    user_id int;
 begin
     if not exists(select 1 from users u where u.email = login_for_test.email) then
         raise exception 'User ''%'' does not exist', email;
     end if;
-    select m.role from users m where m.email = login_for_test.email into role;
+    select m.role, m.id from users m where m.email = login_for_test.email into role, user_id;
     execute 'set session role to ' || role;
     -- true = pour la transaction, false = pour la session
-    perform set_config('request.jwt.claims', concat('{"role": "', role, '", "sub": "', email, '"}'), false);
+    perform set_config('request.jwt.claims', concat('{"role": "', role, '", "sub": "', email,'", "user_id": "', user_id, '"}'), false);
 end
 $$ language plpgsql;
 
@@ -302,6 +317,7 @@ grant execute on function auth.login_anonymously_for_test() to anon;
 grant execute on function auth.login_for_test(text) to anon;
 grant execute on function auth.logout_for_test() to anon;
 grant execute on function auth.email() to anon;
+grant execute on function auth.id() to anon;
 grant execute on function auth.role() to anon;
 
 /**************************************************************
@@ -326,13 +342,13 @@ select login('bepenelle@epfc.eu', 'Password1,'); -- OK
 -- select login('bepenelle@epfc.eu', 'xxx'); -- KO: mauvais mot de passe
 
 select auth.login_anonymously_for_test();
-select current_user, auth.email(), auth.role();
+select current_user, auth.email(), auth.role(), auth.id();
 select auth.logout_for_test();
 
 select auth.login_for_test('bepenelle@epfc.eu');
-select current_user, auth.email(), auth.role();
+select current_user, auth.email(), auth.role(), auth.id();
 select auth.logout_for_test();
 
 select auth.login_for_test('admin@epfc.eu');
-select current_user, auth.email(), auth.role();
+select current_user, auth.email(), auth.role(), auth.id();
 select auth.logout_for_test();

@@ -19,7 +19,7 @@ class MyApp extends ConsumerWidget {
       routes: {
         '/login': (context) => LoginPage(),
         '/signup': (context) => SignupPage(),
-        '/home': (context) => TricountListPage(),
+        '/tricounts': (context) => TricountListPage(),
       },
     );
   }

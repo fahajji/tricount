@@ -3,7 +3,8 @@ class Tricount {
   final String title;
   final String? description;
   final DateTime createdAt;
-  final int creator;
+  final int creator; 
+  final int? nbParticipants;
 
   Tricount({
     required this.id,
@@ -11,6 +12,7 @@ class Tricount {
     this.description,
     required this.createdAt,
     required this.creator,
+    this.nbParticipants,
   });
 
   factory Tricount.fromJson(Map<String, dynamic> json) => Tricount(
@@ -18,6 +20,7 @@ class Tricount {
     title: json['title'],
     description: json['description'],
     createdAt: DateTime.parse(json['created_at']),
-    creator: json['creator'],
+    creator: json['creator'], 
+    nbParticipants: json['nb_participants'],
   );
 }
