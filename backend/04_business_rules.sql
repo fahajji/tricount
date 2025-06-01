@@ -157,3 +157,21 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_validate_repartition
     AFTER INSERT OR UPDATE ON repartitions
     FOR EACH ROW EXECUTE FUNCTION validate_repartition();
+
+
+
+
+/**************************************************************
+Verifie l'unicité du titre d'un tricount
+ **************************************************************/
+
+create or replace function auth.title_exists(title_input text)
+    returns boolean
+    language sql
+    security definer
+as $$
+select exists (
+    select 1 from tricounts
+    where lower(title) = lower(title_input)
+);
+$$;

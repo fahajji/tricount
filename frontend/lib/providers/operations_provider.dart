@@ -38,7 +38,7 @@ Future<List<Operation>> fetchOperationsByTricount(int tricountId, String token) 
       'Content-Type': 'application/json',
       'Authorization': 'Bearer $token',
     },
-    body: json.encode({'tricount_id': tricountId}),
+    body: json.encode({'p_tricount_id': tricountId}),
   );
 
   if (response.statusCode == 200) {

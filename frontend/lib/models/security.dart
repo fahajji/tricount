@@ -67,4 +67,21 @@ class Security {
       throw Exception('Failed to signup\n\n${response.body}');
     }
   }
+
+  static Future<bool> checkTricountTitleAvailable({
+    required String title,
+  }) async {
+    final response = await ApiClient.post(
+      'is_tricount_title_available',
+      body: json.encode({'title': title}),
+      anonymous: true,
+    );
+    final dynamic body = json.decode(response.body);
+    if (response.statusCode != 200) {
+      throw Exception('Failed to validate title\n\n${body['message']}');
+    }
+    return body; // Doit être un booléen : true = disponible
+  }
+
+
 }

@@ -584,7 +584,7 @@ create or replace function get_operations_by_tricount(p_tricount_id int)
     returns table (
                       id int,
                       title varchar,
-                      amount float,
+                      amount numeric(10,2),
                       operation_date date,
                       initiator int,
                       created_at date,
@@ -595,20 +595,22 @@ $$
 begin
     return query
         select
-            id,
-            title,
-            amount,
-            operation_date,
-            initiator,
-            created_at,
-            tricount_id
+            operations.id,
+            operations.title,
+            round(operations.amount::numeric, 2),
+            operations.operation_date,
+            operations.initiator,
+            operations.created_at,
+            operations.tricount_id
         from operations
-        where tricount_id = p_tricount_id
-        order by operation_date desc;
+        where operations.tricount_id = p_tricount_id
+        order by operations.operation_date desc;
 end;
 $$ language plpgsql stable security definer;
 
-grant execute on function get_operations_by_tricount(int) to authenticated;
+grant execute on function get_operations_by_tricount(int) to public;
+
+
 
 
 
