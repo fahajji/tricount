@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:prbd_2425_g01/views/pages/login_page.dart';
+import 'package:prbd_2425_g01/models/tricount.dart';
 import 'package:prbd_2425_g01/views/pages/signup_page.dart';
 import 'package:prbd_2425_g01/views/pages/tricount_list_page.dart';
+import 'package:prbd_2425_g01/views/pages/view_tricount_page.dart';
+
+void main() => runApp(ProviderScope(child: MyApp()));
 
 class MyApp extends ConsumerWidget {
   const MyApp({super.key});
@@ -10,7 +14,7 @@ class MyApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
-      title: 'Namer App',
+      title: 'Tricount App',
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
@@ -20,6 +24,15 @@ class MyApp extends ConsumerWidget {
         '/login': (context) => LoginPage(),
         '/signup': (context) => SignupPage(),
         '/tricounts': (context) => TricountListPage(),
+      },
+      onGenerateRoute: (settings) {
+        if (settings.name == '/view_tricount') {
+          final tricount = settings.arguments as Tricount;
+          return MaterialPageRoute(
+            builder: (_) => ViewTricountPage(tricount: tricount),
+          );
+        }
+        return null;
       },
     );
   }

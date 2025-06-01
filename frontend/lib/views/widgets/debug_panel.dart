@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 
 class DebugPanel extends StatelessWidget {
-  final Function loginAction;
+  final void Function(BuildContext context, String user) loginAction;
   final List<String> users;
   final String reset;
 
-  DebugPanel({
+  const DebugPanel({
+    Key? key,
     required this.loginAction,
     required this.users,
     required this.reset,
-  });
+  }) : super(key: key);
 
   @override
   Widget build(BuildContext context) {

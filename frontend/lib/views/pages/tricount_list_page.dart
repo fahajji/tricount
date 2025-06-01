@@ -1,38 +1,69 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:prbd_2425_g01/providers/security_provider.dart';
+import 'package:http/http.dart' as http;
 import 'package:prbd_2425_g01/providers/tricount_provider.dart';
-import 'package:prbd_2425_g01/models/tricount.dart';
+
+/// Fonction qui fait la requête HTTP et retourne la map des users
+Future<Map<int, String>> fetchAllUsers({required String token}) async {
+  final response = await http.post(
+    Uri.parse('http://localhost:3000/rpc/get_all_users'),
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $token',
+    },
+  );
+
+  if (response.statusCode == 200) {
+    final List<dynamic> data = json.decode(response.body);
+    return {
+      for (var user in data) user['id'] as int: user['full_name'] as String,
+    };
+  } else {
+    throw Exception('Failed to load users');
+  }
+}
+
+/// Provider Riverpod qui expose la liste des users sous forme de FutureProvider
+final usersProvider = FutureProvider<Map<int, String>>((ref) async {
+  final authState = ref.watch(securityProvider);
+
+  if (authState is! AsyncData || authState.value == null) {
+    throw Exception("Utilisateur non authentifié");
+  }
+
+  final token = authState.value!;
+  return fetchAllUsers(token: token);
+});
 
 class TricountListPage extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tricountsAsync = ref.watch(tricountsProvider);
+    final usersMapAsync = ref.watch(usersProvider);
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: Colors.blue,  // fond bleu
+        backgroundColor: Colors.blue,
         leading: IconButton(
-          icon: Icon(Icons.menu, color: Colors.white), // icône menu en blanc à gauche
+          icon: Icon(Icons.menu, color: Colors.white),
           onPressed: () {
-            // Action menu ici (par exemple ouvrir un drawer)
+            // action menu
           },
         ),
-        title: Text(
-          'Tricount',
-          style: TextStyle(color: Colors.white),  // titre blanc
-        ),
+        title: Text('Tricount', style: TextStyle(color: Colors.white)),
         actions: [
           IconButton(
             onPressed: () => ref.refresh(tricountsProvider),
-            icon: Icon(Icons.refresh, color: Colors.white), // icône blanche
+            icon: Icon(Icons.refresh, color: Colors.white),
           ),
           IconButton(
             onPressed: () {},
-            icon: Icon(Icons.add, color: Colors.white), // icône blanche
+            icon: Icon(Icons.add, color: Colors.white),
           ),
         ],
       ),
-
       body: tricountsAsync.when(
         loading: () => Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Erreur : $e')),
@@ -40,45 +71,56 @@ class TricountListPage extends HookConsumerWidget {
           if (tricounts.isEmpty) {
             return Center(child: Text('Aucun tricount trouvé.'));
           }
-          return ListView.separated(
-            padding: const EdgeInsets.all(12),
-            itemCount: tricounts.length,
-            separatorBuilder: (_, __) => SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final t = tricounts[index];
-              final description = t.description?.isNotEmpty == true ? t.description! : 'No description';
-              final creator = t.creator ?? 'Unknown';
-              final friendsText = _getFriendsText(t.nbParticipants);
 
-              return Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.grey[200],
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
+          return usersMapAsync.when(
+            loading: () => Center(child: CircularProgressIndicator()),
+            error: (e, _) => Center(child: Text('Erreur chargement users : $e')),
+            data: (usersMap) => ListView.separated(
+              padding: const EdgeInsets.all(12),
+              itemCount: tricounts.length,
+              separatorBuilder: (_, __) => SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final t = tricounts[index];
+                  final description = t.description?.isNotEmpty == true ? t.description! : 'No description';
+                  final creatorName = usersMap[t.creator] ?? 'Unknown user';
+                  final friendsText = _getFriendsText(t.nbParticipants);
+
+                  return InkWell(
+                    onTap: () {
+                      Navigator.pushNamed(
+                        context,
+                        '/view_tricount',
+                        arguments: t, // Passe l'objet tricount complet
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.grey[200],
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(t.title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                          SizedBox(height: 4),
-                          Text(description, style: TextStyle(color: Colors.black54, fontStyle: FontStyle.italic)),
-                          SizedBox(height: 2),
-                          Text("by $creator", style: TextStyle(color: Colors.black54, fontSize: 12)),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(t.title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                                SizedBox(height: 4),
+                                Text(description, style: TextStyle(color: Colors.black54, fontStyle: FontStyle.italic)),
+                                SizedBox(height: 2),
+                                Text("by $creatorName", style: TextStyle(color: Colors.black54, fontSize: 12)),
+                              ],
+                            ),
+                          ),
+                          Text(friendsText, style: TextStyle(color: Colors.black54)),
                         ],
                       ),
                     ),
-                    Text(
-                      friendsText,
-                      style: TextStyle(color: Colors.black54),
-                    ),
-                  ],
-                ),
-              );
-            },
+                  );
+                }
+            ),
           );
         },
       ),

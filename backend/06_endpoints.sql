@@ -576,6 +576,42 @@ $$ language plpgsql stable security definer;
 grant execute on function get_tricount_balance(int) to public;
 
 
+/**************************************************************
+  Function get_operations_by_tricount
+ **************************************************************/
+
+create or replace function get_operations_by_tricount(p_tricount_id int)
+    returns table (
+                      id int,
+                      title varchar,
+                      amount float,
+                      operation_date date,
+                      initiator int,
+                      created_at date,
+                      tricount_id int
+                  )
+as
+$$
+begin
+    return query
+        select
+            id,
+            title,
+            amount,
+            operation_date,
+            initiator,
+            created_at,
+            tricount_id
+        from operations
+        where tricount_id = p_tricount_id
+        order by operation_date desc;
+end;
+$$ language plpgsql stable security definer;
+
+grant execute on function get_operations_by_tricount(int) to authenticated;
+
+
+
 
 
 

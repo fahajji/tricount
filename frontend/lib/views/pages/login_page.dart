@@ -89,10 +89,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 if (kDebugMode) ...[
                   SizedBox(height: 30),
                   DebugPanel(
-                    loginAction: _login,
                     users: ['bepenelle@epfc.eu', 'boverhaegen@epfc.eu', 'gedielman@epfc.eu', 'admin@epfc.eu'],
+                    loginAction: (context, email) => _login(context, email, password: 'Password1,'),
                     reset: 'Reset Database',
-                  )
+                  ),
                 ],
               ],
             ),
