@@ -3,6 +3,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:prbd_2425_g01/models/tricount.dart';
 import 'package:prbd_2425_g01/providers/operations_provider.dart';
 import 'package:prbd_2425_g01/providers/users_provider.dart';
+import 'package:prbd_2425_g01/providers/security_provider.dart';
+
 
 class ViewTricountPage extends ConsumerWidget {
   final Tricount tricount;
@@ -13,6 +15,7 @@ class ViewTricountPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final operationsAsync = ref.watch(operationsProvider(tricount.id));
     final usersMapAsync = ref.watch(usersProvider);
+    final authState = ref.watch(securityProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -26,12 +29,36 @@ class ViewTricountPage extends ConsumerWidget {
               ref.refresh(usersProvider);
             },
           ),
+          IconButton(
+            icon: Icon(Icons.edit, color: Colors.white),
+            onPressed: () {
+              // TODO: Naviguer vers la page d'édition du tricount
+            },
+          ),
+          IconButton(
+            icon: Icon(Icons.delete, color: Colors.white),
+            onPressed: () {
+              // TODO: Supprimer le tricount
+            },
+          ),
         ],
       ),
       body: operationsAsync.when(
         loading: () => Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Erreur : $e')),
-        data: (operations) {
+        data: (operationsUnsorted) {
+          final userId = ref.watch(securityProvider.notifier).userId;
+
+          final operations = operationsUnsorted
+            ..sort((a, b) => b.operationDate.compareTo(a.operationDate) != 0
+                ? b.operationDate.compareTo(a.operationDate)
+                : b.id.compareTo(a.id));
+
+          final totalExpenses = operations.fold<double>(0, (sum, op) => sum + op.amount);
+/*
+          final myTotal = operations.fold<double>(0, (sum, op) => sum + (op.split[userId] ?? 0));
+*/
+
           final hasOperations = operations.isNotEmpty;
 
           return Column(
@@ -146,14 +173,54 @@ class ViewTricountPage extends ConsumerWidget {
                               padding: EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                             ),
                             onPressed: () {
-                              // TODO: Naviguer vers le formulaire d'ajout d'opération
+                              Navigator.pushNamed(
+                                context,
+                                '/add_operation',
+                                arguments: tricount,
+                              );
                             },
-                            child: Text("Add an expense"),
+                            child: Text("Add an expense", style: TextStyle(color: Colors.white)),
                           ),
                         ],
                       ),
                     ),
                   ),
+                ),
+              ),
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                color: Colors.grey[200],
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text("MY TOTAL", style: TextStyle(fontWeight: FontWeight.bold)),
+/*
+                        Text("${myTotal.toStringAsFixed(2)} €"),
+*/
+                      ],
+                    ),
+                    FloatingActionButton(
+                      backgroundColor: Colors.blue,
+                      onPressed: () {
+                        Navigator.pushNamed(
+                          context,
+                          '/add_operation',
+                          arguments: tricount,
+                        );
+                      },
+                      child: Icon(Icons.add, color: Colors.white),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text("TOTAL EXPENSES", style: TextStyle(fontWeight: FontWeight.bold)),
+                        Text("${totalExpenses.toStringAsFixed(2)} €"),
+                      ],
+                    ),
+                  ],
                 ),
               )
             ],

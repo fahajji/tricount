@@ -59,3 +59,7 @@ final operationsProvider = FutureProvider.family<List<Operation>, int>((ref, tri
   final token = auth.value!;
   return fetchOperationsByTricount(tricountId, token);
 });
+
+
+
+

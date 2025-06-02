@@ -7,6 +7,7 @@ class Tricount {
   final DateTime createdAt;
   final int creator;
   final int? nbParticipants;
+  final List<int> participantIds; // ✅ Ajouté
 
   Tricount({
     required this.id,
@@ -15,6 +16,7 @@ class Tricount {
     required this.createdAt,
     required this.creator,
     this.nbParticipants,
+    required this.participantIds, // ✅ Ajouté
   });
 
   factory Tricount.fromJson(Map<String, dynamic> json) => Tricount(
@@ -24,6 +26,7 @@ class Tricount {
     createdAt: DateTime.parse(json['created_at']),
     creator: json['creator'],
     nbParticipants: json['nb_participants'],
+    participantIds: List<int>.from(json['participant_ids'] ?? []), // ✅ Ajouté
   );
 
   static String? validateTitle(String? title) {

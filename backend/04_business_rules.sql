@@ -175,3 +175,25 @@ select exists (
     where lower(title) = lower(title_input)
 );
 $$;
+
+
+
+
+
+
+
+
+
+
+
+create or replace function get_participants_by_tricount(p_tricount_id int)
+    returns table(user_id int) as
+$$
+begin
+    return query
+        select user_id
+        from participants
+        where tricount_id = p_tricount_id;
+end;
+$$ language plpgsql stable security definer;
+

@@ -17,6 +17,11 @@ class SecurityNotifier extends AsyncNotifier<String?> {
     return state.value;
   }
 
+  int? get userId {
+    final sub = _getUserFromToken(state.value);
+    return sub != null ? int.tryParse(sub) : null;
+  }
+
   Future<void> login(String pseudo, String password) async {
     state = const AsyncLoading();
     try {

@@ -18,9 +18,19 @@ class Operation {
   factory Operation.fromJson(Map<String, dynamic> json) => Operation(
     id: json['id'],
     title: json['title'],
-    amount: json['amount'],
+    amount: (json['amount'] as num).toDouble(),
     operationDate: DateTime.parse(json['operation_date']),
     initiator: json['initiator'],
     tricountId: json['tricount_id'],
   );
+
+  /// Calcule un split égal entre les participants (map userId -> montant)
+  Map<int, double> calculateSplit(List<int> participants) {
+    final share = amount / participants.length;
+    final split = <int, double>{};
+    for (final p in participants) {
+      split[p] = share;
+    }
+    return split;
+  }
 }
