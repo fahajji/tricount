@@ -21,6 +21,44 @@ class TricountService {
     }
   }
 
+  static Future<Tricount> saveTricount({
+    required int? id,
+    required String title,
+    required String description,
+    required List<int> participants,
+    required String token,
+  }) async {
+    final url = Uri.parse('http://localhost:3000/rpc/save_tricount');
+
+    final body = {
+      "id": id ?? 0,
+      "title": title,
+      "description": description,
+      "participants": participants,
+    };
+
+    final response = await http.post(
+      url,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode(body),
+    );
+
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body);
+      
+      final Map<String, dynamic> tricountJson = (data is List) ? data[0] : data;
+
+      return Tricount.fromJson(tricountJson);
+    } else {
+      final errorBody = json.decode(response.body);
+      throw Exception('Erreur ${response.statusCode} : ${errorBody['message'] ?? response.body}');
+    }
+  }
+
+
   static Future<bool> saveOperation({
     required int tricountId,
     required String title,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:prbd_2425_g01/providers/security_provider.dart';
+import 'package:prbd_2425_g01/core/services/tricount_service.dart'; 
 
 class AddTricountPage extends ConsumerStatefulWidget {
   @override
@@ -15,6 +16,7 @@ class _AddTricountPageState extends ConsumerState<AddTricountPage> {
   final _descriptionController = TextEditingController();
   String? _titleError;
   bool _checkingTitle = false;
+  bool _saving = false;
 
   List<String> participants = [];
   List<String> allUsers = [];
@@ -31,7 +33,7 @@ class _AddTricountPageState extends ConsumerState<AddTricountPage> {
     if (token == null) return;
 
     final response = await http.get(
-      Uri.parse('http://localhost:3000/users'), // À adapter selon ton endpoint
+      Uri.parse('http://localhost:3000/users'), // adapte ton endpoint
       headers: {'Authorization': 'Bearer $token'},
     );
 
@@ -43,7 +45,7 @@ class _AddTricountPageState extends ConsumerState<AddTricountPage> {
       setState(() {
         currentUser = me;
         allUsers = userList.where((name) => name != me).toList();
-        participants = [me]; // Ajout automatique du connecté
+        participants = [me]; // connecté ajouté automatiquement
       });
     }
   }
@@ -66,9 +68,10 @@ class _AddTricountPageState extends ConsumerState<AddTricountPage> {
     }
   }
 
-  Future<void> _submitForm() async {
+  Future<void> _saveTricount() async {
     final token = await ref.read(securityProvider.future);
     final title = _titleController.text.trim();
+    final description = _descriptionController.text.trim();
 
     if (token == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -77,39 +80,100 @@ class _AddTricountPageState extends ConsumerState<AddTricountPage> {
       return;
     }
 
-    setState(() {
-      _checkingTitle = true;
-      _titleError = null;
-    });
-
-    final isUnique = await isTitleUnique(title, token);
-
-    if (!isUnique) {
+    if (title.isEmpty) {
       setState(() {
-        _titleError = 'This title already exists';
-        _checkingTitle = false;
+        _titleError = 'Title cannot be empty';
       });
       return;
     }
 
     setState(() {
-      _checkingTitle = false;
+      _checkingTitle = true;
+      _titleError = null;
+      _saving = true;
     });
 
-    print('Tricount créé avec :');
-    print('Title: $title');
-    print('Description: ${_descriptionController.text}');
-    print('Participants: $participants');
+    try {
+      final isUnique = await isTitleUnique(title, token);
 
-    Navigator.pop(context);
+      if (!isUnique) {
+        setState(() {
+          _titleError = 'This title already exists';
+          _checkingTitle = false;
+          _saving = false;
+        });
+        return;
+      }
+
+      final participantIds = await _fetchParticipantIds(participants, token);
+
+      // Appel à ton service pour enregistrer le tricount
+      final newTricount = await TricountService.saveTricount(
+        id: 0,
+        title: title,
+        description: description,
+        participants: participantIds,
+        token: token,
+      );
+
+      setState(() {
+        _checkingTitle = false;
+        _saving = false;
+      });
+
+      // Retour à la page liste en renvoyant le nouveau tricount
+      Navigator.pop(context, newTricount);
+    } catch (e) {
+      setState(() {
+        _checkingTitle = false;
+        _saving = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erreur lors de la sauvegarde: $e')),
+      );
+    }
+  }
+
+  /// Fonction utilitaire pour récupérer les ids des participants depuis leurs noms
+  Future<List<int>> _fetchParticipantIds(List<String> names, String token) async {
+    final response = await http.get(
+      Uri.parse('http://localhost:3000/users'), // même endpoint que fetchUsers
+      headers: {'Authorization': 'Bearer $token'},
+    );
+
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body) as List;
+
+      final Map<String, int> nameToId = {
+        for (var u in data) u['full_name']: u['id'],
+      };
+
+      // Convertir les noms sélectionnés en ids
+      return names.map((name) => nameToId[name]!).toList();
+    } else {
+      throw Exception('Impossible de récupérer les ids des utilisateurs');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Add Tricount'),
+        title: Text('Add Tricount', style: TextStyle(color: Colors.white)),
         backgroundColor: Colors.blue,
+        actions: [
+          IconButton(
+            icon: _saving
+                ? SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+            )
+                : Icon(Icons.save, color: Colors.white),
+            onPressed: _saving ? null : _saveTricount,
+            tooltip: 'Save Tricount',
+          )
+        ],
       ),
       body: Padding(
         padding: const EdgeInsets.all(16),
@@ -126,7 +190,7 @@ class _AddTricountPageState extends ConsumerState<AddTricountPage> {
                 ),
               ),
               SizedBox(height: 8),
-              if (_checkingTitle)
+              if (_checkingTitle && !_saving)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Center(child: CircularProgressIndicator()),
@@ -137,7 +201,7 @@ class _AddTricountPageState extends ConsumerState<AddTricountPage> {
                   labelText: 'Description',
                   border: OutlineInputBorder(),
                 ),
-                maxLines: 1, // même taille que title
+                maxLines: 1,
               ),
               SizedBox(height: 20),
               Text('Participants', style: TextStyle(fontSize: 18)),
@@ -155,7 +219,7 @@ class _AddTricountPageState extends ConsumerState<AddTricountPage> {
                       onChanged: (val) {
                         if (val != null && !participants.contains(val)) {
                           setState(() {
-                            participants.insert(1, val); // au-dessus du dernier
+                            participants.insert(1, val);
                           });
                         }
                       },
@@ -191,16 +255,7 @@ class _AddTricountPageState extends ConsumerState<AddTricountPage> {
                   ),
                 ),
               SizedBox(height: 30),
-              ElevatedButton(
-                onPressed: _submitForm,
-                child: Text('Create Tricount'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.blue,
-                  foregroundColor: Colors.white,
-                  padding: EdgeInsets.symmetric(vertical: 14),
-                  textStyle: TextStyle(fontSize: 16),
-                ),
-              ),
+              // Bouton "Create Tricount" retiré comme demandé
             ],
           ),
         ),
