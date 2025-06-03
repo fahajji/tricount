@@ -34,3 +34,15 @@ final tricountsProvider = FutureProvider<List<Tricount>>((ref) async {
   return fetchTricounts(token: token);
 });
 
+final myTricountsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  final url = Uri.parse('http://localhost:3000/rpc/get_my_tricounts');
+  final response = await http.get(url);
+
+  if (response.statusCode != 200) {
+    throw Exception("Erreur lors du chargement des tricounts");
+  }
+
+  return List<Map<String, dynamic>>.from(jsonDecode(response.body));
+});
+
+

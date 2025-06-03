@@ -27,10 +27,8 @@ class MyApp extends ConsumerWidget {
         '/signup': (context) => SignupPage(),
         '/tricounts': (context) => TricountListPage(),
         '/add_tricount': (context) => AddTricountPage(),
-        // Ne pas déclarer /add_operation ici car elle a besoin d’un argument
       },
       onGenerateRoute: (settings) {
-        // Route vers la page de détail d’un tricount
         if (settings.name == '/view_tricount') {
           final tricount = settings.arguments as Tricount;
           return MaterialPageRoute(
@@ -38,7 +36,6 @@ class MyApp extends ConsumerWidget {
           );
         }
 
-        // Route vers la page d’ajout d’une opération (besoin d’un Tricount)
         if (settings.name == '/add_operation') {
           final tricount = settings.arguments as Tricount;
           return MaterialPageRoute(
@@ -46,7 +43,6 @@ class MyApp extends ConsumerWidget {
           );
         }
 
-        // Par défaut : null (route non reconnue)
         return null;
       },
     );

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
 import 'package:http/http.dart' as http;
-import 'package:prbd_2425_g01/providers/tricount_provider.dart';
+import 'package:prbd_2425_g01/providers/tricounts_provider.dart';
 
 /// Fonction qui fait la requête HTTP et retourne la map des users
 Future<Map<int, String>> fetchAllUsers({required String token}) async {
@@ -121,7 +121,6 @@ class TricountListPage extends HookConsumerWidget {
                 final t = tricounts[index];
                 final description = t.description?.isNotEmpty == true ? t.description! : 'No description';
                 final creatorName = usersMap[t.creator] ?? 'Unknown user';
-                final friendsText = _getFriendsText(t.nbParticipants);
 
                 return InkWell(
                   onTap: () {
@@ -152,7 +151,6 @@ class TricountListPage extends HookConsumerWidget {
                             ],
                           ),
                         ),
-                        Text(friendsText, style: TextStyle(color: Colors.black54)),
                       ],
                     ),
                   ),
