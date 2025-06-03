@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:prbd_2425_g01/models/tricount.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
+import 'package:prbd_2425_g01/core/services/tricount_service.dart';
+import 'package:prbd_2425_g01/providers/tricounts_provider.dart';
+
 
 String formatDate(DateTime date) {
   return "${date.day.toString().padLeft(2, '0')}/"
@@ -66,15 +69,43 @@ class _AddOperationPageState extends ConsumerState<AddOperationPage> {
         actions: [
           IconButton(
             icon: Icon(Icons.save, color: Colors.white),
-            onPressed: () {
-              if (_formKey.currentState!.validate() && paidBy != null && ratios.isNotEmpty) {
-                // TODO: envoyer les données vers le backend
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text("Please fill all required fields.")),
-                );
+              onPressed: () async {
+                if (_formKey.currentState!.validate() && paidBy != null && ratios.isNotEmpty) {
+                  final token = ref.read(securityProvider).value;
+                  if (token == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text("Utilisateur non authentifié.")),
+                    );
+                    return;
+                  }
+
+                  final success = await TricountService.saveOperation(
+                    tricountId: widget.tricount.id,
+                    title: _titleController.text.trim(),
+                    amount: amount,
+                    date: selectedDate,
+                    paidBy: paidBy!,
+                    ratios: ratios,
+                    token: token,
+                  );
+
+                  if (success) {
+                    // Refresh du provider tricountsProvider
+                    ref.refresh(tricountsProvider);
+
+                    // Retour à la liste
+                    Navigator.pop(context);
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text("Erreur lors de la sauvegarde de l'opération.")),
+                    );
+                  }
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text("Please fill all required fields.")),
+                  );
+                }
               }
-            },
           )
         ],
       ),
