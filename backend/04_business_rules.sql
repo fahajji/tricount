@@ -1,199 +1,148 @@
+-- ============================
+-- Contraintes Utilisateurs
+-- ============================
 
-/**************************************************************
- Trigger pour empecher modification du créateur du tricount et date de création
- **************************************************************/
+-- Création d’un index unique fonctionnel sur le display_name normalisé
+CREATE UNIQUE INDEX unique_display_name_normalized
+    ON auth.id (LOWER(TRIM(display_name)));
 
-CREATE OR REPLACE FUNCTION protect_tricount_creator_and_created_at()
-    RETURNS trigger AS
-$$
+-- Autres contraintes sur la table auth.id
+ALTER TABLE auth.id
+    ADD CONSTRAINT valid_display_name_length CHECK (char_length(display_name) >= 3),
+    ADD CONSTRAINT valid_password_format CHECK (
+        char_length(password) >= 8 AND
+        password ~ '[A-Z]' AND
+        password ~ '[0-9]' AND
+        password ~ '[^a-zA-Z0-9]'
+        ),
+    ADD CONSTRAINT valid_iban_format CHECK (
+        iban IS NULL OR iban ~ '^[A-Z]{2}[0-9]{2}( ?[0-9]{4}){4}$'
+        );
+
+-- ============================
+-- Contraintes Tricounts
+-- ============================
+ALTER TABLE tricounts
+    ADD CONSTRAINT unique_title_per_creator UNIQUE (creator, LOWER(TRIM(title))),
+    ADD CONSTRAINT valid_title_length CHECK (char_length(title) >= 3),
+    ADD CONSTRAINT valid_description_length CHECK (description IS NULL OR char_length(description) >= 3);
+
+-- Création automatique de la date/heure de création d’un tricount
+ALTER TABLE tricounts
+    ALTER COLUMN created_at SET DEFAULT now();
+
+-- Interdire modification du créateur
+CREATE OR REPLACE FUNCTION prevent_tricount_creator_update()
+    RETURNS TRIGGER AS $$
 BEGIN
-    IF OLD.creator_id IS DISTINCT FROM NEW.creator_id THEN
-        RAISE EXCEPTION 'Modification du créateur interdite';
+    IF OLD.creator_id <> NEW.creator_id THEN
+        RAISE EXCEPTION 'Cannot change tricount creator';
     END IF;
-
-    IF OLD.created_at IS DISTINCT FROM NEW.created_at THEN
-        RAISE EXCEPTION 'Modification de la date de création interdite';
-    END IF;
-
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER trg_protect_creator_created_at
+CREATE TRIGGER trg_prevent_tricount_creator_update
     BEFORE UPDATE ON tricounts
-    FOR EACH ROW EXECUTE FUNCTION protect_tricount_creator_and_created_at();
+    FOR EACH ROW
+EXECUTE FUNCTION prevent_tricount_creator_update();
 
-CREATE OR REPLACE FUNCTION prevent_removal_creator_participation()
-    RETURNS trigger AS
-$$
-BEGIN
-    -- Empêche suppression de la participation si c'est le créateur du tricount
-    IF EXISTS (
-        SELECT 1 FROM tricounts t WHERE t.id = OLD.tricount_id AND t.creator_id = OLD.user_id
-    ) THEN
-        RAISE EXCEPTION 'Le créateur du tricount ne peut pas être supprimé comme participant';
-    END IF;
-    RETURN OLD;
-END;
-$$ LANGUAGE plpgsql;
+-- ============================
+-- Contraintes Participations
+-- ============================
 
-CREATE TRIGGER trg_prevent_removal_creator_participant
-    BEFORE DELETE ON participants
-    FOR EACH ROW EXECUTE FUNCTION prevent_removal_creator_participation();
-
-
-/**************************************************************
- Trigger pour s'assurer que le créateur doit toujours être participant
- **************************************************************/
-
-
-CREATE OR REPLACE FUNCTION prevent_removal_creator_participation()
-    RETURNS trigger AS
-$$
-BEGIN
-    -- Empêche suppression de la participation si c'est le créateur du tricount
-    IF EXISTS (
-        SELECT 1 FROM tricounts t WHERE t.id = OLD.tricount_id AND t.creator_id = OLD.user_id
-    ) THEN
-        RAISE EXCEPTION 'Le créateur du tricount ne peut pas être supprimé comme participant';
-    END IF;
-    RETURN OLD;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER trg_prevent_removal_creator_participant
-    BEFORE DELETE ON participants
-    FOR EACH ROW EXECUTE FUNCTION prevent_removal_creator_participation();
-
-
-/**************************************************************
- Trigger pour empêcher suppression d'un participant impliqué dans une dépense
- **************************************************************/
-
-CREATE OR REPLACE FUNCTION prevent_removal_participant_involved_in_operation()
-    RETURNS trigger AS
-$$
-BEGIN
-    IF EXISTS (
-        SELECT 1 FROM operations o
-        WHERE o.tricount_id = OLD.tricount_id
-          AND (o.initiator = OLD.user_id OR
-               EXISTS (SELECT 1 FROM repartitions r WHERE r.operation_id = o.id AND r.user_id = OLD.user_id))
-    ) THEN
-        RAISE EXCEPTION 'Participant impliqué dans une dépense ne peut être supprimé';
-    END IF;
-    RETURN OLD;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER trg_prevent_removal_participant_in_operation
-    BEFORE DELETE ON participants
-    FOR EACH ROW EXECUTE FUNCTION prevent_removal_participant_involved_in_operation();
-
-/**************************************************************
- Trigger pour empêcher les operatiosn invalides sur tricount 
- **************************************************************/
-
-CREATE OR REPLACE FUNCTION validate_operation()
-    RETURNS trigger AS
-$$
+-- Empêcher la suppression de la participation du créateur
+CREATE OR REPLACE FUNCTION prevent_creator_participation_deletion()
+    RETURNS TRIGGER AS $$
 DECLARE
-    tricount_created timestamp;
-    participant_exists boolean;
+    creator_id uuid;
 BEGIN
-    -- Récupérer date création du tricount
-    SELECT created_at INTO tricount_created FROM tricounts WHERE id = NEW.tricount_id;
-    IF tricount_created IS NULL THEN
-        RAISE EXCEPTION 'Tricount inconnu';
+    SELECT creator_id INTO creator_id FROM tricounts WHERE id = OLD.tricount_id;
+    IF OLD.user_id = creator_id THEN
+        RAISE EXCEPTION 'Cannot delete participation of tricount creator';
     END IF;
+    RETURN OLD;
+END;
+$$ LANGUAGE plpgsql;
 
-    -- Vérifier date opération >= date création tricount
-    IF NEW.operation_date < tricount_created THEN
-        RAISE EXCEPTION 'Date d''opération avant date de création du tricount';
+CREATE TRIGGER trg_prevent_creator_participation_deletion
+    BEFORE DELETE ON participants
+    FOR EACH ROW
+EXECUTE FUNCTION prevent_creator_participation_deletion();
+
+-- Empêcher la suppression de participants impliqués dans une dépense
+CREATE OR REPLACE FUNCTION prevent_participant_in_use_deletion()
+    RETURNS TRIGGER AS $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM operations WHERE initiator = OLD.user_id AND tricount_id = OLD.tricount_id
+        UNION
+        SELECT 1 FROM repartitions WHERE user_id = OLD.user_id AND operation_id IN (
+            SELECT id FROM operations WHERE tricount_id = OLD.tricount_id
+        )
+    ) THEN
+        RAISE EXCEPTION 'Cannot delete participant involved in an operation';
     END IF;
+    RETURN OLD;
+END;
+$$ LANGUAGE plpgsql;
 
-    -- Vérifier date opération <= maintenant
-    IF NEW.operation_date > now() THEN
-        RAISE EXCEPTION 'Date d''opération ne peut pas être dans le futur';
+CREATE TRIGGER trg_prevent_participant_in_use_deletion
+    BEFORE DELETE ON participants
+    FOR EACH ROW
+EXECUTE FUNCTION prevent_participant_in_use_deletion();
+
+-- ============================
+-- Contraintes Dépenses
+-- ============================
+
+ALTER TABLE operations
+    ADD CONSTRAINT valid_operation_title CHECK (char_length(title) >= 3),
+    ADD CONSTRAINT positive_amount CHECK (amount >= 0.01),
+    ADD CONSTRAINT valid_operation_date CHECK (
+        operation_date <= current_date
+        );
+
+-- Empêcher date antérieure au tricount
+CREATE OR REPLACE FUNCTION check_operation_date_validity()
+    RETURNS TRIGGER AS $$
+DECLARE
+    created_at timestamp;
+BEGIN
+    SELECT created_at INTO created_at FROM tricounts WHERE id = NEW.tricount_id;
+    IF NEW.operation_date < created_at::date THEN
+        RAISE EXCEPTION 'Operation date cannot be earlier than tricount creation';
     END IF;
-
-    -- Vérifier initiateur est participant du tricount
-    SELECT EXISTS (
-        SELECT 1 FROM participants WHERE tricount_id = NEW.tricount_id AND user_id = NEW.initiator
-    ) INTO participant_exists;
-
-    IF NOT participant_exists THEN
-        RAISE EXCEPTION 'Initiateur doit être participant du tricount';
-    END IF;
-
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER trg_validate_operation
+CREATE TRIGGER trg_check_operation_date
     BEFORE INSERT OR UPDATE ON operations
-    FOR EACH ROW EXECUTE FUNCTION validate_operation();
+    FOR EACH ROW
+EXECUTE FUNCTION check_operation_date_validity();
 
-/**************************************************************
- Trigger pour empêcher qu'une opération ait moins d'un participant dans repartition 
- **************************************************************/
- 
-CREATE OR REPLACE FUNCTION validate_repartition()
-    RETURNS trigger AS
-$$
-DECLARE
-    cnt int;
+-- Vérifier que l'initiateur est bien un participant
+CREATE OR REPLACE FUNCTION validate_initiator_is_participant()
+    RETURNS TRIGGER AS $$
 BEGIN
-    SELECT count(*) INTO cnt FROM repartitions WHERE operation_id = NEW.operation_id;
-
-    IF cnt < 1 THEN
-        RAISE EXCEPTION 'Une opération doit avoir au moins un participant dans la répartition';
+    IF NOT EXISTS (
+        SELECT 1 FROM participants
+        WHERE user_id = NEW.initiator_id AND tricount_id = NEW.tricount_id
+    ) THEN
+        RAISE EXCEPTION 'Initiator must be a participant of the tricount';
     END IF;
-
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER trg_validate_repartition
-    AFTER INSERT OR UPDATE ON repartitions
-    FOR EACH ROW EXECUTE FUNCTION validate_repartition();
+CREATE TRIGGER trg_validate_initiator
+    BEFORE INSERT OR UPDATE ON operations
+    FOR EACH ROW
+EXECUTE FUNCTION validate_initiator_is_participant();
 
-
-
-
-/**************************************************************
-Verifie l'unicité du titre d'un tricount
- **************************************************************/
-
-create or replace function auth.title_exists(title_input text)
-    returns boolean
-    language sql
-    security definer
-as $$
-select exists (
-    select 1 from tricounts
-    where lower(title) = lower(title_input)
-);
-$$;
-
-
-
-
-
-
-
-
-
-
-
-create or replace function get_participants_by_tricount(p_tricount_id int)
-    returns table(user_id int) as
-$$
-begin
-    return query
-        select user_id
-        from participants
-        where tricount_id = p_tricount_id;
-end;
-$$ language plpgsql stable security definer;
-
+-- ============================
+-- Contraintes Répartition
+-- ============================
+ALTER TABLE repartitions
+    ADD CONSTRAINT positive_weight CHECK (weight > 0);

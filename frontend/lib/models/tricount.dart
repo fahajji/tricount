@@ -1,4 +1,4 @@
-import 'participant.dart'; 
+import 'participant.dart';
 
 class Tricount {
   final int id;
@@ -6,7 +6,7 @@ class Tricount {
   final String? description;
   final DateTime createdAt;
   final int creator;
-  final List<Participant> participants; 
+  final List<Participant> participants;
 
   Tricount({
     required this.id,
@@ -14,8 +14,20 @@ class Tricount {
     this.description,
     required this.createdAt,
     required this.creator,
-    required this.participants, 
+    required this.participants,
   });
+
+  static String? validateTitle(String? title) {
+    if (title == null || title.trim().isEmpty) return 'required';
+    if (title.trim().length < 3) return 'at least 3 characters';
+    return null;
+  }
+
+  static String? validateDescription(String? desc) {
+    if (desc == null || desc.trim().isEmpty) return null;
+    if (desc.trim().length < 3) return 'at least 3 characters';
+    return null;
+  }
 
   factory Tricount.fromJson(Map<String, dynamic> json) => Tricount(
     id: json['id'],
@@ -25,8 +37,7 @@ class Tricount {
     creator: json['creator'],
     participants: (json['participants'] as List<dynamic>?)
         ?.map((p) => Participant.fromJson(p))
-        .toList() ?? [],
+        .toList() ??
+        [],
   );
-
-
 }

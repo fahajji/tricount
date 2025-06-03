@@ -24,7 +24,7 @@ class TricountService {
   static Future<Tricount> saveTricount({
     required int? id,
     required String title,
-    required String description,
+    required String? description,
     required List<int> participants,
     required String token,
   }) async {
@@ -57,8 +57,7 @@ class TricountService {
       throw Exception('Erreur ${response.statusCode} : ${errorBody['message'] ?? response.body}');
     }
   }
-
-
+  
   static Future<bool> saveOperation({
     required int tricountId,
     required String title,
