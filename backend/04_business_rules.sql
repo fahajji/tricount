@@ -2,12 +2,12 @@
 -- Contraintes Utilisateurs
 -- ============================
 
--- Création d’un index unique fonctionnel sur le display_name normalisé
+-- Index unique sur display_name normalisé
 CREATE UNIQUE INDEX unique_display_name_normalized
-    ON auth.id (LOWER(TRIM(display_name)));
+    ON auth.users (LOWER(TRIM(display_name)));
 
--- Autres contraintes sur la table auth.id
-ALTER TABLE auth.id
+-- Contraintes sur la table auth.users
+ALTER TABLE auth.users
     ADD CONSTRAINT valid_display_name_length CHECK (char_length(display_name) >= 3),
     ADD CONSTRAINT valid_password_format CHECK (
         char_length(password) >= 8 AND
@@ -22,20 +22,24 @@ ALTER TABLE auth.id
 -- ============================
 -- Contraintes Tricounts
 -- ============================
+
 ALTER TABLE tricounts
-    ADD CONSTRAINT unique_title_per_creator UNIQUE (creator, LOWER(TRIM(title))),
     ADD CONSTRAINT valid_title_length CHECK (char_length(title) >= 3),
     ADD CONSTRAINT valid_description_length CHECK (description IS NULL OR char_length(description) >= 3);
 
--- Création automatique de la date/heure de création d’un tricount
-ALTER TABLE tricounts
-    ALTER COLUMN created_at SET DEFAULT now();
+-- Index unique sur (creator, LOWER(TRIM(title)))
+CREATE UNIQUE INDEX unique_title_per_creator_normalized
+    ON tricounts (creator, LOWER(TRIM(title)));
 
--- Interdire modification du créateur
+-- Valeur par défaut pour created_at
+ALTER TABLE tricounts
+    ALTER COLUMN created_at SET DEFAULT current_date;
+
+-- Empêcher la modification du créateur
 CREATE OR REPLACE FUNCTION prevent_tricount_creator_update()
     RETURNS TRIGGER AS $$
 BEGIN
-    IF OLD.creator_id <> NEW.creator_id THEN
+    IF OLD.creator <> NEW.creator THEN
         RAISE EXCEPTION 'Cannot change tricount creator';
     END IF;
     RETURN NEW;
@@ -51,13 +55,13 @@ EXECUTE FUNCTION prevent_tricount_creator_update();
 -- Contraintes Participations
 -- ============================
 
--- Empêcher la suppression de la participation du créateur
+-- Empêcher suppression de la participation du créateur
 CREATE OR REPLACE FUNCTION prevent_creator_participation_deletion()
     RETURNS TRIGGER AS $$
 DECLARE
-    creator_id uuid;
+    creator_id int;
 BEGIN
-    SELECT creator_id INTO creator_id FROM tricounts WHERE id = OLD.tricount_id;
+    SELECT creator INTO creator_id FROM tricounts WHERE id = OLD.tricount_id;
     IF OLD.user_id = creator_id THEN
         RAISE EXCEPTION 'Cannot delete participation of tricount creator';
     END IF;
@@ -70,7 +74,7 @@ CREATE TRIGGER trg_prevent_creator_participation_deletion
     FOR EACH ROW
 EXECUTE FUNCTION prevent_creator_participation_deletion();
 
--- Empêcher la suppression de participants impliqués dans une dépense
+-- Empêcher suppression si utilisateur impliqué dans une opération
 CREATE OR REPLACE FUNCTION prevent_participant_in_use_deletion()
     RETURNS TRIGGER AS $$
 BEGIN
@@ -99,18 +103,16 @@ EXECUTE FUNCTION prevent_participant_in_use_deletion();
 ALTER TABLE operations
     ADD CONSTRAINT valid_operation_title CHECK (char_length(title) >= 3),
     ADD CONSTRAINT positive_amount CHECK (amount >= 0.01),
-    ADD CONSTRAINT valid_operation_date CHECK (
-        operation_date <= current_date
-        );
+    ADD CONSTRAINT valid_operation_date CHECK (operation_date <= current_date);
 
--- Empêcher date antérieure au tricount
+-- Empêcher opération avant la création du tricount
 CREATE OR REPLACE FUNCTION check_operation_date_validity()
     RETURNS TRIGGER AS $$
 DECLARE
-    created_at timestamp;
+    created_at date;
 BEGIN
     SELECT created_at INTO created_at FROM tricounts WHERE id = NEW.tricount_id;
-    IF NEW.operation_date < created_at::date THEN
+    IF NEW.operation_date < created_at THEN
         RAISE EXCEPTION 'Operation date cannot be earlier than tricount creation';
     END IF;
     RETURN NEW;
@@ -122,13 +124,13 @@ CREATE TRIGGER trg_check_operation_date
     FOR EACH ROW
 EXECUTE FUNCTION check_operation_date_validity();
 
--- Vérifier que l'initiateur est bien un participant
+-- Vérifier que l’initiateur est un participant
 CREATE OR REPLACE FUNCTION validate_initiator_is_participant()
     RETURNS TRIGGER AS $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM participants
-        WHERE user_id = NEW.initiator_id AND tricount_id = NEW.tricount_id
+        WHERE user_id = NEW.initiator AND tricount_id = NEW.tricount_id
     ) THEN
         RAISE EXCEPTION 'Initiator must be a participant of the tricount';
     END IF;
@@ -144,5 +146,6 @@ EXECUTE FUNCTION validate_initiator_is_participant();
 -- ============================
 -- Contraintes Répartition
 -- ============================
+
 ALTER TABLE repartitions
     ADD CONSTRAINT positive_weight CHECK (weight > 0);

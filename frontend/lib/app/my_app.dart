@@ -5,7 +5,7 @@ import 'package:prbd_2425_g01/views/pages/login_page.dart';
 import 'package:prbd_2425_g01/views/pages/signup_page.dart';
 import 'package:prbd_2425_g01/views/pages/tricount_list_page.dart';
 import 'package:prbd_2425_g01/views/pages/view_tricount_page.dart';
-import 'package:prbd_2425_g01/views/pages/add_tricount_page.dart';
+import 'package:prbd_2425_g01/views/pages/add_edit_tricount_page.dart';
 import 'package:prbd_2425_g01/views/pages/add_operation_page.dart';
 
 void main() => runApp(ProviderScope(child: MyApp()));
@@ -26,7 +26,7 @@ class MyApp extends ConsumerWidget {
         '/login': (context) => LoginPage(),
         '/signup': (context) => SignupPage(),
         '/tricounts': (context) => TricountListPage(),
-        '/add_tricount': (context) => AddTricountPage(),
+        '/add_tricount': (context) => AddEditTricountPage(),
       },
       onGenerateRoute: (settings) {
         if (settings.name == '/view_tricount') {

@@ -3,28 +3,43 @@
 -- ============================
 CREATE OR REPLACE VIEW tricount_balances AS
 SELECT
-    tp.tricount_id,
-    tp.user_id,
+    p.tricount_id,
+    p.user_id,
+    -- Somme des montants avancés (initiés par l'utilisateur)
     COALESCE(SUM(
                      CASE
-                         WHEN tp.user_id = o.initiator_id THEN op.amount
+                         WHEN op.initiator_id = p.user_id THEN op.amount
                          ELSE 0
                          END
              ), 0) -
+        -- Somme des parts dues par l'utilisateur
     COALESCE(SUM(
                      CASE
-                         WHEN os.user_id = tp.user_id THEN (op.amount * os.weight::decimal / sum_w.total_weight)
+                         WHEN os.user_id = p.user_id THEN (op.amount * os.weight::decimal / NULLIF(sum_w.total_weight, 0))
                          ELSE 0
                          END
              ), 0) AS balance
-FROM tricount_participants tp
-         LEFT JOIN operations op ON op.tricount_id = tp.tricount_id
+FROM participants p
+         LEFT JOIN operations op ON op.tricount_id = p.tricount_id
          LEFT JOIN operation_shares os ON os.operation_id = op.id
          LEFT JOIN (
     SELECT operation_id, SUM(weight) AS total_weight
     FROM operation_shares
     GROUP BY operation_id
 ) sum_w ON sum_w.operation_id = op.id
-GROUP BY tp.tricount_id, tp.user_id;
+GROUP BY p.tricount_id, p.user_id;
 
--- Note : cette vue suppose que la cohérence des données est assurée par les contraintes/triggers plus haut.
+
+
+
+CREATE OR REPLACE FUNCTION get_user_total_expenses(tricount int, user_id int)
+    RETURNS numeric AS $$
+BEGIN
+    RETURN (
+        SELECT COALESCE(SUM(amount), 0)
+        FROM operations
+        WHERE operations.tricount_id = tricount AND operations.initiator = user_id
+    );
+END;
+$$ LANGUAGE plpgsql STABLE;
+

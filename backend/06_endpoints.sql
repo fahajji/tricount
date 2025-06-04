@@ -392,7 +392,7 @@ begin
 
     return 1;
 end;
-$$ language plpgsql stable security definer;
+$$ language plpgsql volatile security definer;
 
 grant execute on function delete_tricount(int) to authenticated;
 

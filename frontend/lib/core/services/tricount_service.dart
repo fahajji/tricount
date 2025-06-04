@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:prbd_2425_g01/models/tricount.dart';
 
+
 class TricountService {
   static Future<List<Tricount>> fetchTricounts(String token) async {
     final response = await http.get(
@@ -97,4 +98,24 @@ class TricountService {
       return false;
     }
   }
+
+  static Future<void> deleteTricount({
+    required int id,
+    required String token,
+  }) async {
+    final response = await http.post(
+      Uri.parse('http://localhost:3000/rpc/delete_tricount'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'tricount_id': id}),
+    );
+
+    if (response.statusCode != 200) {
+      final error = jsonDecode(response.body);
+      throw Exception('Erreur Supabase: ${error['message'] ?? response.body}');
+    }
+  }
+
 }

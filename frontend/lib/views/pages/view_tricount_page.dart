@@ -4,6 +4,7 @@ import 'package:prbd_2425_g01/models/tricount.dart';
 import 'package:prbd_2425_g01/providers/operations_provider.dart';
 import 'package:prbd_2425_g01/providers/users_provider.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
+import 'package:prbd_2425_g01/core/services/tricount_service.dart';
 
 
 class ViewTricountPage extends ConsumerWidget {
@@ -32,15 +33,47 @@ class ViewTricountPage extends ConsumerWidget {
           IconButton(
             icon: Icon(Icons.edit, color: Colors.white),
             onPressed: () {
-              // TODO: Naviguer vers la page d'édition du tricount
+              Navigator.pushNamed(
+                context,
+                '/add_edit_tricount',
+                arguments: tricount,
+              );
             },
           ),
           IconButton(
             icon: Icon(Icons.delete, color: Colors.white),
-            onPressed: () {
-              // TODO: Supprimer le tricount
+            onPressed: () async {
+              final confirm = await showDialog<bool>(
+                context: context,
+                builder: (_) => AlertDialog(
+                  title: Text('Confirmer la suppression'),
+                  content: Text('Voulez-vous vraiment supprimer ce tricount ?'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Annuler')),
+                    TextButton(onPressed: () => Navigator.pop(context, true), child: Text('Supprimer')),
+                  ],
+                ),
+              );
+
+              if (confirm == true) {
+                try {
+                  final token = await ref.read(securityProvider.future);
+                  if (token == null) throw Exception("Non authentifié");
+
+                  await TricountService.deleteTricount(id: tricount.id, token: token);
+
+                  // Mettre à jour la liste localement ou rafraîchir
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Tricount supprimé')),
+                  );
+                } catch (e) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Erreur lors de la suppression : $e')),
+                  );
+                }
+              }
             },
-          ),
+          )
         ],
       ),
       body: operationsAsync.when(

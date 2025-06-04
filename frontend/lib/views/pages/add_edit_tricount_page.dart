@@ -1,19 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:prbd_2425_g01/models/tricount.dart';
 import 'package:prbd_2425_g01/core/services/tricount_service.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
 import 'package:prbd_2425_g01/providers/users_provider.dart';
 import 'package:prbd_2425_g01/core/services/user_service.dart';
 
-class AddTricountPage extends ConsumerStatefulWidget {
+class AddEditTricountPage extends ConsumerStatefulWidget {
+  final Tricount? initialTricount;
+
+  const AddEditTricountPage({Key? key, this.initialTricount}) : super(key: key);
+
   @override
-  ConsumerState<AddTricountPage> createState() => _AddTricountPageState();
+  ConsumerState<AddEditTricountPage> createState() => _TricountFormPageState();
 }
 
-class _AddTricountPageState extends ConsumerState<AddTricountPage> {
+class _TricountFormPageState extends ConsumerState<AddEditTricountPage> {
   final _formKey = GlobalKey<FormState>();
-  final _titleController = TextEditingController();
-  final _descriptionController = TextEditingController();
+  late TextEditingController _titleController;
+  late TextEditingController _descriptionController;
   String? _titleError;
   bool _saving = false;
 
@@ -25,7 +30,16 @@ class _AddTricountPageState extends ConsumerState<AddTricountPage> {
   @override
   void initState() {
     super.initState();
+    _titleController = TextEditingController(text: widget.initialTricount?.title ?? '');
+    _descriptionController = TextEditingController(text: widget.initialTricount?.description ?? '');
     _loadUsers();
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descriptionController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadUsers() async {
@@ -43,7 +57,22 @@ class _AddTricountPageState extends ConsumerState<AddTricountPage> {
         currentUser = myName;
         currentUserId = myId;
         allUsers = Map.of(userMap)..remove(myId);
-        participants = [myName]; // Créateur ajouté en premier et non supprimable
+
+        if (widget.initialTricount != null) {
+          participants = widget.initialTricount!.participants
+              .map((p) => p.fullName) 
+              .toList();
+
+          if (!participants.contains(myName)) {
+            participants.insert(0, myName);
+          } else if (participants[0] != myName) {
+            participants.remove(myName);
+            participants.insert(0, myName);
+          }
+        } else {
+          participants = [myName];
+        }
+
       });
     } catch (e) {
       print('Erreur de chargement des utilisateurs: $e');
@@ -77,8 +106,10 @@ class _AddTricountPageState extends ConsumerState<AddTricountPage> {
     try {
       final participantIds = await _fetchParticipantIds(participants);
 
-      final newTricount = await TricountService.saveTricount(
-        id: 0,
+      final tricountId = widget.initialTricount?.id ?? 0;
+
+      final savedTricount = await TricountService.saveTricount(
+        id: tricountId,
         title: title,
         description: description.isEmpty ? null : description,
         participants: participantIds,
@@ -89,7 +120,7 @@ class _AddTricountPageState extends ConsumerState<AddTricountPage> {
         _saving = false;
       });
 
-      Navigator.pop(context, newTricount);
+      Navigator.pop(context, savedTricount);
     } catch (e) {
       setState(() {
         _saving = false;
@@ -120,9 +151,11 @@ class _AddTricountPageState extends ConsumerState<AddTricountPage> {
         .toList()
       ..sort((a, b) => a.value.compareTo(b.value));
 
+    final isEditing = widget.initialTricount != null;
+
     return Scaffold(
       appBar: AppBar(
-        title: Text('Ajouter un Tricount', style: TextStyle(color: Colors.white)),
+        title: Text(isEditing ? 'Modifier un Tricount' : 'Ajouter un Tricount', style: TextStyle(color: Colors.white)),
         backgroundColor: Colors.blue,
         actions: [
           IconButton(
