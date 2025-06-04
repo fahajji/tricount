@@ -60,6 +60,7 @@ class TricountService {
   }
   
   static Future<bool> saveOperation({
+    int? operationId,
     required int tricountId,
     required String title,
     required double amount,

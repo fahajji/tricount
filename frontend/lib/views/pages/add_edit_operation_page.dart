@@ -4,6 +4,7 @@ import 'package:prbd_2425_g01/models/tricount.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
 import 'package:prbd_2425_g01/core/services/tricount_service.dart';
 import 'package:prbd_2425_g01/providers/tricounts_provider.dart';
+import 'package:prbd_2425_g01/models/operation.dart';
 
 
 String formatDate(DateTime date) {
@@ -12,16 +13,20 @@ String formatDate(DateTime date) {
       "${date.year}";
 }
 
-class AddOperationPage extends ConsumerStatefulWidget {
+class AddEditOperationPage extends ConsumerStatefulWidget {
   final Tricount tricount;
+  final Operation? operation; 
 
-  AddOperationPage({required this.tricount});
+  AddEditOperationPage({
+    required this.tricount,
+    this.operation,
+  });
 
   @override
-  ConsumerState<AddOperationPage> createState() => _AddOperationPageState();
+  ConsumerState<AddEditOperationPage> createState() => _AddEditOperationPageState();
 }
 
-class _AddOperationPageState extends ConsumerState<AddOperationPage> {
+class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _amountController = TextEditingController();
@@ -32,19 +37,35 @@ class _AddOperationPageState extends ConsumerState<AddOperationPage> {
   int? paidBy;
   final Map<int, int> ratios = {};
 
+  bool get isEditing => widget.operation != null;
+
   @override
   void initState() {
     super.initState();
-    _dateController.text = formatDate(selectedDate);
+
+    if (isEditing) {
+      final op = widget.operation!;
+      _titleController.text = op.title;
+      _amountController.text = op.amount.toString();
+      selectedDate = op.operationDate;
+      paidBy = op.initiator;
+      for (var r in op.repartitions) {
+        ratios[r.userId] = r.weight;
+      }
+    } else {
+      _dateController.text = formatDate(selectedDate);
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final currentUserId = ref.read(securityProvider.notifier).userId;
-      setState(() {
-        paidBy = currentUserId;
-        for (final p in widget.tricount.participants) {
-          ratios[p.id] = 1; // initialiser avec 1x pour tous
-        }
-      });
+      if (!isEditing) {
+        setState(() {
+          paidBy = currentUserId;
+          for (final p in widget.tricount.participants) {
+            ratios[p.id] = 1;
+          }
+        });
+      }
     });
   }
 
@@ -64,48 +85,49 @@ class _AddOperationPageState extends ConsumerState<AddOperationPage> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.blue,
-        title: Text("Add Operation", style: TextStyle(color: Colors.white)),
+        title: Text(
+          isEditing ? "Modifier l'opération" : "Ajouter une opération",
+          style: TextStyle(color: Colors.white),
+        ),
         iconTheme: IconThemeData(color: Colors.white),
         actions: [
           IconButton(
             icon: Icon(Icons.save, color: Colors.white),
-              onPressed: () async {
-                if (_formKey.currentState!.validate() && paidBy != null && ratios.isNotEmpty) {
-                  final token = ref.read(securityProvider).value;
-                  if (token == null) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text("Utilisateur non authentifié.")),
-                    );
-                    return;
-                  }
-
-                  final success = await TricountService.saveOperation(
-                    tricountId: widget.tricount.id,
-                    title: _titleController.text.trim(),
-                    amount: amount,
-                    date: selectedDate,
-                    paidBy: paidBy!,
-                    ratios: ratios,
-                    token: token,
+            onPressed: () async {
+              if (_formKey.currentState!.validate() && paidBy != null && ratios.isNotEmpty) {
+                final token = ref.read(securityProvider).value;
+                if (token == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text("Utilisateur non authentifié.")),
                   );
+                  return;
+                }
 
-                  if (success) {
-                    // Refresh du provider tricountsProvider
-                    ref.refresh(tricountsProvider);
+                final success = await TricountService.saveOperation(
+                  operationId: widget.operation?.id,
+                  tricountId: widget.tricount.id,
+                  title: _titleController.text.trim(),
+                  amount: amount,
+                  date: selectedDate,
+                  paidBy: paidBy!,
+                  ratios: ratios,
+                  token: token,
+                );
 
-                    // Retour à la liste
-                    Navigator.pop(context);
-                  } else {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text("Erreur lors de la sauvegarde de l'opération.")),
-                    );
-                  }
+                if (success) {
+                  ref.refresh(tricountsProvider);
+                  Navigator.pop(context);
                 } else {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text("Please fill all required fields.")),
+                    SnackBar(content: Text("Erreur lors de la sauvegarde de l'opération.")),
                   );
                 }
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text("Veuillez remplir tous les champs requis.")),
+                );
               }
+            },
           )
         ],
       ),
@@ -116,17 +138,14 @@ class _AddOperationPageState extends ConsumerState<AddOperationPage> {
           children: [
             TextFormField(
               controller: _titleController,
-              decoration: InputDecoration(
-                labelText: 'Title (*)',
-                border: OutlineInputBorder(),
-              ),
-              validator: (val) => val == null || val.trim().isEmpty ? 'Required' : null,
+              decoration: InputDecoration(labelText: 'Titre (*)', border: OutlineInputBorder()),
+              validator: (val) => val == null || val.trim().isEmpty ? 'Requis' : null,
             ),
             SizedBox(height: 16),
             TextFormField(
               controller: _amountController,
               decoration: InputDecoration(
-                labelText: 'Amount (*)',
+                labelText: 'Montant (*)',
                 prefixText: '€ ',
                 border: OutlineInputBorder(),
               ),
@@ -134,9 +153,8 @@ class _AddOperationPageState extends ConsumerState<AddOperationPage> {
               onChanged: (val) => setState(() {
                 amount = double.tryParse(val.replaceAll(',', '.')) ?? 0;
               }),
-              validator: (val) =>
-              val == null || double.tryParse(val.replaceAll(',', '.')) == null
-                  ? 'Required'
+              validator: (val) => val == null || double.tryParse(val.replaceAll(',', '.')) == null
+                  ? 'Requis'
                   : null,
             ),
             SizedBox(height: 16),
@@ -159,7 +177,7 @@ class _AddOperationPageState extends ConsumerState<AddOperationPage> {
                 child: TextFormField(
                   controller: _dateController,
                   decoration: InputDecoration(
-                    labelText: 'Operation Date (*)',
+                    labelText: 'Date de l\'opération (*)',
                     border: OutlineInputBorder(),
                     suffixIcon: Icon(Icons.calendar_today),
                   ),
@@ -169,20 +187,17 @@ class _AddOperationPageState extends ConsumerState<AddOperationPage> {
             SizedBox(height: 16),
             DropdownButtonFormField<int>(
               decoration: InputDecoration(
-                labelText: 'Paid by (*)',
+                labelText: 'Payé par (*)',
                 border: OutlineInputBorder(),
               ),
               value: paidBy,
               items: participants
-                  .map((p) => DropdownMenuItem(
-                value: p.id,
-                child: Text(p.fullName),
-              ))
+                  .map((p) => DropdownMenuItem(value: p.id, child: Text(p.fullName)))
                   .toList(),
               onChanged: (val) => setState(() => paidBy = val),
             ),
             SizedBox(height: 24),
-            Text("From whom?", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            Text("Répartition", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             Divider(),
             ...participants.map((p) {
               final id = p.id;
@@ -213,19 +228,14 @@ class _AddOperationPageState extends ConsumerState<AddOperationPage> {
                         });
                       },
                     ),
-                    Expanded(
-                      child: Text(name, style: TextStyle(fontSize: 16)),
-                    ),
+                    Expanded(child: Text(name, style: TextStyle(fontSize: 16))),
                     if (ratio > 0)
                       Row(
                         children: [
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
-                              Text(
-                                "${ratio}x",
-                                style: TextStyle(fontWeight: FontWeight.bold),
-                              ),
+                              Text("${ratio}x", style: TextStyle(fontWeight: FontWeight.bold)),
                               Text("${ratioAmount.toStringAsFixed(2)} €"),
                             ],
                           ),

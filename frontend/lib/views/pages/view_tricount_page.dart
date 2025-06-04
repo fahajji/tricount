@@ -140,8 +140,19 @@ class ViewTricountPage extends ConsumerWidget {
                       orElse: () => 'Loading...',
                     );
 
-                    return Card(
-                      elevation: 2,
+                    return InkWell(
+                      onTap: () {
+                        Navigator.pushNamed(
+                          context,
+                          '/add_edit_operation',
+                          arguments: {
+                            'tricount': tricount,
+                            'operation': op,
+                          },
+                        );
+                      },
+                      child: Card(
+                    elevation: 2,
                       margin: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       child: Padding(
@@ -179,6 +190,7 @@ class ViewTricountPage extends ConsumerWidget {
                           ],
                         ),
                       ),
+                    ),
                     );
                   },
                 )

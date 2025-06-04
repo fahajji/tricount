@@ -6,7 +6,9 @@ import 'package:prbd_2425_g01/views/pages/signup_page.dart';
 import 'package:prbd_2425_g01/views/pages/tricount_list_page.dart';
 import 'package:prbd_2425_g01/views/pages/view_tricount_page.dart';
 import 'package:prbd_2425_g01/views/pages/add_edit_tricount_page.dart';
-import 'package:prbd_2425_g01/views/pages/add_operation_page.dart';
+import 'package:prbd_2425_g01/views/pages/add_edit_operation_page.dart';
+import 'package:prbd_2425_g01/models/operation.dart';
+
 
 void main() => runApp(ProviderScope(child: MyApp()));
 
@@ -36,15 +38,20 @@ class MyApp extends ConsumerWidget {
           );
         }
 
-        if (settings.name == '/add_operation') {
-          final tricount = settings.arguments as Tricount;
+        if (settings.name == '/add_edit_operation') {
+          final args = settings.arguments as Map<String, dynamic>;
+          final tricount = args['tricount'] as Tricount;
+          final operation = args['operation'] as Operation?; 
           return MaterialPageRoute(
-            builder: (_) => AddOperationPage(tricount: tricount),
+            builder: (_) => AddEditOperationPage(
+              tricount: tricount,
+              operation: operation,
+            ),
           );
         }
-
         return null;
       },
+
     );
   }
 }
