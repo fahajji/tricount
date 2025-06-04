@@ -49,6 +49,7 @@ class MyApp extends ConsumerWidget {
         '/login': (context) => LoginPage(),
         '/signup': (context) => SignupPage(),
         '/tricounts': (context) => TricountListPage(),
+        '/add_tricount': (context) => AddEditTricountPage(),
       },
 
       onGenerateRoute: (settings) {
@@ -88,7 +89,7 @@ class MyApp extends ConsumerWidget {
         
         return null;
       },
+
     );
   }
-
 }
