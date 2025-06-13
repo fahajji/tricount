@@ -1,5 +1,4 @@
 import 'dart:async';
-
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:jwt_decoder/jwt_decoder.dart';
 import 'package:prbd_2425_g01/core/tools/params.dart';
@@ -12,57 +11,48 @@ final securityProvider = AsyncNotifierProvider<SecurityNotifier, String?>(
 class SecurityNotifier extends AsyncNotifier<String?> {
   @override
   Future<String?> build() async {
-    // pour que le state soit initialisée de manière synchrone
     state = AsyncData(Params.getValue('token'));
     return state.value;
   }
 
-  int? get userId {
-    final sub = _getUserFromToken(state.value);
-    return sub != null ? int.tryParse(sub) : null;
-  }
-
-  Future<void> login(String pseudo, String password) async {
+  Future<void> login(String email, String password) async {
     state = const AsyncLoading();
     try {
-      var token = await Security.login(pseudo, password);
+      final token = await Security.login(email, password);
       Params.setValue('token', token);
       state = AsyncData(token);
     } catch (e) {
       state = AsyncError(
-          "Something went wrong!\nPlease try again later.", StackTrace.current);
+        "Something went wrong!\nPlease try again later.",
+        StackTrace.current,
+      );
     }
   }
 
   void logout() {
     Params.clearValue('token');
-    state = AsyncData(null);
+    state = const AsyncData(null);
   }
 
-  bool get isLoggedIn => loggedUser != null;
+  bool get isLoggedIn => email != null;
 
-  String? get loggedUser {
-    return _getUserFromToken(state.value);
+  String? get email => _decodeTokenField('sub');
+  String? get fullName => _decodeTokenField('full_name');
+  String? get role => _decodeTokenField('role');
+  int? get userId {
+    final raw = _decodeTokenField('user_id');
+    return raw != null ? int.tryParse(raw.toString()) : null;
   }
 
-  static String? _getUserFromToken(String? token) {
+  bool get isAdmin => role == 'admin';
+
+  String? _decodeTokenField(String field) {
+    final token = state.value;
     if (token == null) return null;
     try {
-      Map<String, dynamic> decodedToken = JwtDecoder.decode(token);
-      return decodedToken['sub'];
-    } catch (e) {
-      return null;
-    }
-  }
-
-  bool get isAdmin => _getRoleFromToken(state.value) == 'admin';
-
-  static String? _getRoleFromToken(String? token) {
-    if (token == null) return null;
-    try {
-      Map<String, dynamic> decodedToken = JwtDecoder.decode(token);
-      return decodedToken['role'];
-    } catch (e) {
+      final decoded = JwtDecoder.decode(token);
+      return decoded[field]?.toString();
+    } catch (_) {
       return null;
     }
   }
@@ -82,7 +72,6 @@ class SecurityNotifier extends AsyncNotifier<String?> {
         password: password,
       );
       await login(email, password);
-      state = AsyncValue.data(Params.getValue('token'));
     } catch (e) {
       state = AsyncValue.error("Signup failed", StackTrace.current);
     }

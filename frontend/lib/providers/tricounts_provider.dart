@@ -13,3 +13,21 @@ final tricountsProvider = FutureProvider<List<Tricount>>((ref) async {
   final token = authState.value!;
   return TricountService.fetchTricounts(token);
 });
+
+String? validateTricount(String title, String? description) {
+  if (title.trim().length < 3) {
+    return 'Title must be at least 3 characters';
+  }
+  if (description != null && description.trim().isNotEmpty && description.trim().length < 3) {
+    return 'Description must be at least 3 characters if provided';
+  }
+  return null; // tout est valide
+}
+
+Future<void> saveTricount(Tricount tricount) async {
+  final error = validateTricount(tricount.title, tricount.description);
+  if (error != null) {
+    throw Exception(error); 
+  }
+}
+

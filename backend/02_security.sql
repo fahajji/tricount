@@ -78,32 +78,47 @@ create or replace function
     login(email text, password text) returns auth.jwt_token as
 $$
 declare
-    role   name;
-    user_id integer;
-    result auth.jwt_token;
+    role       name;
+    user_id    integer;
+    full_name  text;
+    result     auth.jwt_token;
 begin
-    -- check email and password
-    if not exists(select *
-                  from users
-                  where users.email = login.email
-                    and users.password = auth.crypt(login.password, users.password)) then
+    -- Vérifie email et mot de passe
+    if not exists(
+        select *
+        from users
+        where users.email = login.email
+          and users.password = auth.crypt(login.password, users.password)
+    ) then
         raise invalid_password using message = 'invalid user or password';
     end if;
 
-    select users.role, users.id from users where users.email = login.email into role, user_id;
+    -- Récupère les infos utilisateur
+    select users.role, users.id, users.full_name
+    into role, user_id, full_name
+    from users
+    where users.email = login.email;
 
-    select auth.sign(row_to_json(r), '94VEF6BGSV4MHACYQYWYZZXILQR7412Z') as token
-    from (select role                                              as role,
-                 email                                             as sub,
-                 user_id                                           as user_id,
-                 -- valid for 24 hours
-                 extract(epoch from now())::integer + 24 * 60 * 60 as exp) r
+    -- Crée le token
+    select auth.sign(
+                   row_to_json(r),
+                   '94VEF6BGSV4MHACYQYWYZZXILQR7412Z'
+           ) as token
+    from (
+             select role                                              as role,
+                    email                                             as sub,
+                    full_name                                         as full_name,
+                    user_id                                           as user_id,
+                    extract(epoch from now())::integer + 24 * 60 * 60 as exp
+         ) r
     into result;
+
     return result;
 end;
 $$ language plpgsql security definer;
 
 grant execute on function login to anon;
+
 
 /**************************************************************
  Fonction qui permet de vérifier si un email est disponible
