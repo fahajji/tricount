@@ -1,56 +1,28 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:prbd_2425_g01/providers/security_provider.dart';
-import 'package:http/http.dart' as http;
 import 'package:prbd_2425_g01/providers/tricounts_provider.dart';
+import 'package:prbd_2425_g01/providers/users_provider.dart';
+import 'package:prbd_2425_g01/providers/security_provider.dart';
 
-/// Fonction qui fait la requête HTTP et retourne la map des users
-Future<Map<int, String>> fetchAllUsers({required String token}) async {
-  final response = await http.post(
-    Uri.parse('http://localhost:3000/rpc/get_all_users'),
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': 'Bearer $token',
-    },
-  );
 
-  if (response.statusCode == 200) {
-    final List<dynamic> data = json.decode(response.body);
-    return {
-      for (var user in data) user['id'] as int: user['full_name'] as String,
-    };
-  } else {
-    throw Exception('Failed to load users');
-  }
-}
-
-/// Provider Riverpod qui expose la liste des users sous forme de FutureProvider
-final usersProvider = FutureProvider<Map<int, String>>((ref) async {
-  final authState = ref.watch(securityProvider);
-
-  if (authState is! AsyncData || authState.value == null) {
-    throw Exception("Utilisateur non authentifié");
-  }
-
-  final token = authState.value!;
-  return fetchAllUsers(token: token);
-});
+// Provider pour gérer le mode sombre
+final darkModeProvider = StateProvider<bool>((ref) => false);
 
 class TricountListPage extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tricountsAsync = ref.watch(tricountsProvider);
     final usersMapAsync = ref.watch(usersProvider);
+    final isDarkMode = ref.watch(darkModeProvider);
 
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.blue,
-        leading: IconButton(
-          icon: Icon(Icons.menu, color: Colors.white),
-          onPressed: () {
-            // action menu
-          },
+        leading: Builder(
+          builder: (context) => IconButton(
+            icon: Icon(Icons.menu, color: Colors.white),
+            onPressed: () => Scaffold.of(context).openDrawer(),
+          ),
         ),
         title: Text('Your Tricounts', style: TextStyle(color: Colors.white)),
         actions: [
@@ -66,46 +38,107 @@ class TricountListPage extends HookConsumerWidget {
           ),
         ],
       ),
+
+      drawer: Drawer(
+        child: Column(
+          children: [
+            Container(
+              height: 120,
+              width: double.infinity,
+              color: Colors.blue,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+              alignment: Alignment.bottomLeft,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Text(
+                    ref.watch(securityProvider.notifier).fullName ?? 'Utilisateur inconnu',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    ref.watch(securityProvider.notifier).email ?? 'Email non disponible',
+                    style: const TextStyle(fontSize: 14, color: Colors.white70),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Container(
+                color: Colors.grey[200], // même couleur que ton container actuel
+                child: ListView(
+                  padding: EdgeInsets.zero,
+                  children: [
+                    ListTile(
+                      leading: Icon(Icons.nights_stay, color: Colors.black),
+                      title: Text('Switch to Dark Mode'),
+                      onTap: () {
+                        ref.read(darkModeProvider.notifier).state = !isDarkMode;
+                      },
+                      selected: isDarkMode,
+                    ),
+                    ListTile(
+                      leading: Icon(Icons.logout),
+                      title: Text('Logout'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.pushReplacementNamed(context, '/login');
+                      },
+                    ),
+                    ListTile(
+                      leading: Icon(Icons.refresh),
+                      title: Text('Reset Database'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Reset database triggered')),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      
       body: tricountsAsync.when(
         loading: () => Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Erreur : $e')),
         data: (tricounts) {
           if (tricounts.isEmpty) {
             return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Card(
-                    elevation: 2,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    margin: const EdgeInsets.all(24),
-                    child: Padding(
-                      padding: const EdgeInsets.all(24.0),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'No tricount yet!',
-                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                          ),
-                          SizedBox(height: 8),
-                          Text(
-                            'Create your first tricount now!',
-                            style: TextStyle(fontSize: 16, color: Colors.black54),
-                          ),
-                          SizedBox(height: 16),
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
-                            onPressed: () {
-                              Navigator.pushNamed(context, '/add_tricount');
-                            },
-                            child: Text('Create tricount', style: TextStyle(color: Colors.white)),
-                          ),
-                        ],
+              child: Card(
+                elevation: 2,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                margin: const EdgeInsets.all(24),
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'No tricount yet!',
+                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                       ),
-                    ),
+                      SizedBox(height: 8),
+                      Text(
+                        'Create your first tricount now!',
+                        style: TextStyle(fontSize: 16, color: Colors.black54),
+                      ),
+                      SizedBox(height: 16),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
+                        onPressed: () {
+                          Navigator.pushNamed(context, '/add_tricount');
+                        },
+                        child: Text('Create tricount', style: TextStyle(color: Colors.white)),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             );
           }
@@ -119,7 +152,7 @@ class TricountListPage extends HookConsumerWidget {
               separatorBuilder: (_, __) => SizedBox(height: 8),
               itemBuilder: (context, index) {
                 final t = tricounts[index];
-                final description = t.description?.isNotEmpty == true ? t.description! : 'No description';
+                final description = (t.description?.isNotEmpty == true) ? t.description! : 'No description';
                 final creatorName = usersMap[t.creator] ?? 'Unknown user';
 
                 return InkWell(
@@ -127,7 +160,7 @@ class TricountListPage extends HookConsumerWidget {
                     Navigator.pushNamed(
                       context,
                       '/view_tricount',
-                      arguments: t, // Passe l'objet tricount complet
+                      arguments: t,
                     );
                   },
                   child: Container(
@@ -161,11 +194,5 @@ class TricountListPage extends HookConsumerWidget {
         },
       ),
     );
-  }
-
-  String _getFriendsText(int? nbParticipants) {
-    if (nbParticipants == null || nbParticipants <= 1) return "you're alone";
-    if (nbParticipants == 2) return 'with 1 friend';
-    return 'with ${nbParticipants - 1} friends';
   }
 }

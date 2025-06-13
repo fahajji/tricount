@@ -1,52 +1,40 @@
-// lib/core/services/auth_service.dart
-
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:prbd_2425_g01/providers/security_provider.dart';
+import 'package:prbd_2425_g01/models/user.dart';
+import 'package:jwt_decoder/jwt_decoder.dart';
 
-Future<int> fetchCurrentUserId({required String token}) async {
+Future<User> fetchCurrentUser({required String token}) async {
+  final users = await fetchAllUsers(token: token);
+  final decodedToken = JwtDecoder.decode(token);
+  final userId = int.tryParse(decodedToken['sub'].toString());
+
+  if (userId == null) {
+    throw Exception('Invalid user ID in token');
+  }
+
+  final fullName = users[userId];
+  if (fullName == null) {
+    throw Exception('Full name not found for user ID $userId');
+  }
+
+  return User(id: userId, fullName: fullName, email: '');
+}
+
+Future<Map<int, String>> fetchAllUsers({required String token}) async {
   final response = await http.post(
-    Uri.parse('http://localhost:3000/rpc/id'),
+    Uri.parse('http://localhost:3000/rpc/get_all_users'),
     headers: {
-      'Authorization': 'Bearer $token',
       'Content-Type': 'application/json',
+      'Authorization': 'Bearer $token',
     },
-    body: json.encode({}), // corps vide requis
   );
 
   if (response.statusCode == 200) {
-    final body = json.decode(response.body);
-
-    // Cas 1 : l'ID est directement un entier
-    if (body is int) return body;
-
-    // Cas 2 : la réponse est une liste contenant un entier (ex: [5])
-    if (body is List && body.isNotEmpty && body[0] is int) {
-      return body[0];
-    }
-
-    // Cas 3 : la réponse est une liste d’objet (ex: [{'id': 5}])
-    if (body is List &&
-        body.isNotEmpty &&
-        body[0] is Map &&
-        body[0]['id'] != null) {
-      return int.parse(body[0]['id'].toString());
-    }
-
-    throw Exception('Invalid user ID format: $body');
+    final List<dynamic> data = json.decode(response.body);
+    return {
+      for (var user in data) user['id'] as int: user['full_name'] as String,
+    };
   } else {
-    throw Exception('Failed to fetch user ID: ${response.body}');
+    throw Exception('Failed to load users');
   }
 }
-
-final currentUserIdProvider = FutureProvider<int>((ref) async {
-  final authState = ref.watch(securityProvider);
-
-  if (authState is! AsyncData || authState.value == null) {
-    throw Exception("Utilisateur non authentifié");
-  }
-
-  final token = authState.value!;
-  return fetchCurrentUserId(token: token);
-});

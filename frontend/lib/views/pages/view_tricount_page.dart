@@ -80,7 +80,7 @@ class ViewTricountPage extends ConsumerWidget {
         loading: () => Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Erreur : $e')),
         data: (operationsUnsorted) {
-          final userId = ref.watch(securityProvider.notifier).userId;
+          final userId = ref.watch(securityProvider.notifier);
 
           final operations = operationsUnsorted
             ..sort((a, b) => b.operationDate.compareTo(a.operationDate) != 0
@@ -152,45 +152,45 @@ class ViewTricountPage extends ConsumerWidget {
                         );
                       },
                       child: Card(
-                    elevation: 2,
-                      margin: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    op.title,
-                                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(
-                                      "${op.amount.toStringAsFixed(2)} €",
+                        elevation: 2,
+                        margin: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12.0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      op.title,
                                       style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                    Text(
-                                      _formatDate(op.operationDate),
-                                      style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            SizedBox(height: 6),
-                            Text("Paid by $initiatorName", style: TextStyle(color: Colors.grey[700])),
-                          ],
+                                  ),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        "${op.amount.toStringAsFixed(2)} €",
+                                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                                      ),
+                                      Text(
+                                        _formatDate(op.operationDate),
+                                        style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                              SizedBox(height: 6),
+                              Text("Paid by $initiatorName", style: TextStyle(color: Colors.grey[700])),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
                     );
                   },
                 )

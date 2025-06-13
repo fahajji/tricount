@@ -4,7 +4,6 @@ import 'package:prbd_2425_g01/models/tricount.dart';
 import 'package:prbd_2425_g01/core/services/tricount_service.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
 import 'package:prbd_2425_g01/providers/users_provider.dart';
-import 'package:prbd_2425_g01/core/services/user_service.dart';
 
 class AddEditTricountPage extends ConsumerStatefulWidget {
   final Tricount? initialTricount;
@@ -12,27 +11,34 @@ class AddEditTricountPage extends ConsumerStatefulWidget {
   const AddEditTricountPage({Key? key, this.initialTricount}) : super(key: key);
 
   @override
-  ConsumerState<AddEditTricountPage> createState() => _TricountFormPageState();
+  ConsumerState<AddEditTricountPage> createState() => _AddEditTricountPageState();
 }
 
-class _TricountFormPageState extends ConsumerState<AddEditTricountPage> {
+class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
   final _formKey = GlobalKey<FormState>();
   late TextEditingController _titleController;
   late TextEditingController _descriptionController;
   String? _titleError;
+  String? _descriptionError;
   bool _saving = false;
 
   List<String> participants = [];
   Map<int, String> allUsers = {};
   String? currentUser;
-  int? currentUserId;
 
   @override
   void initState() {
     super.initState();
     _titleController = TextEditingController(text: widget.initialTricount?.title ?? '');
     _descriptionController = TextEditingController(text: widget.initialTricount?.description ?? '');
-    _loadUsers();
+
+    _titleError = (_titleController.text.trim().isEmpty) ? 'required' : null;
+    _descriptionError = null;
+
+    _loadUsersAndInitParticipants();
+
+    _titleController.addListener(_validateTitle);
+    _descriptionController.addListener(_validateDescription);
   }
 
   @override
@@ -42,40 +48,65 @@ class _TricountFormPageState extends ConsumerState<AddEditTricountPage> {
     super.dispose();
   }
 
-  Future<void> _loadUsers() async {
+  void _validateTitle() {
+    final text = _titleController.text.trim();
+    String? error;
+    if (text.isEmpty) {
+      error = 'required';
+    } else if (text.length < 3) {
+      error = 'minimum 3 characters';
+    }
+    if (error != _titleError) {
+      setState(() {
+        _titleError = error;
+      });
+    }
+  }
+
+  void _validateDescription() {
+    final text = _descriptionController.text.trim();
+    String? error;
+    if (text.isNotEmpty && text.length < 3) {
+      error = 'minimum 3 characters';
+    }
+    if (error != _descriptionError) {
+      setState(() {
+        _descriptionError = error;
+      });
+    }
+  }
+
+  Future<void> _loadUsersAndInitParticipants() async {
     try {
       final token = await ref.read(securityProvider.future);
       if (token == null) return;
 
-      final userMap = await ref.read(usersProvider.future);
-      final myId = await ref.read(currentUserIdProvider.future);
-      final myName = userMap[myId];
+      final fullName = ref.read(securityProvider.notifier).fullName;
+      if (fullName == null) throw Exception("Nom de l'utilisateur introuvable");
 
-      if (myName == null) throw Exception("Utilisateur courant introuvable");
+      final userMap = await ref.read(usersProvider.future);
 
       setState(() {
-        currentUser = myName;
-        currentUserId = myId;
-        allUsers = Map.of(userMap)..remove(myId);
+        currentUser = fullName;
+        allUsers = Map.of(userMap);
 
         if (widget.initialTricount != null) {
-          participants = widget.initialTricount!.participants
-              .map((p) => p.fullName) 
-              .toList();
+          // Initialise participants avec les participants du tricount
+          participants = widget.initialTricount!.participants.map((p) => p.fullName).toList();
 
-          if (!participants.contains(myName)) {
-            participants.insert(0, myName);
-          } else if (participants[0] != myName) {
-            participants.remove(myName);
-            participants.insert(0, myName);
+          // Assure que le currentUser est en premier dans la liste
+          if (!participants.contains(fullName)) {
+            participants.insert(0, fullName);
+          } else if (participants[0] != fullName) {
+            participants.remove(fullName);
+            participants.insert(0, fullName);
           }
         } else {
-          participants = [myName];
+          participants = [fullName];
         }
-
       });
     } catch (e) {
-      print('Erreur de chargement des utilisateurs: $e');
+      debugPrint('Erreur de chargement des utilisateurs: $e');
     }
   }
 
@@ -86,26 +117,24 @@ class _TricountFormPageState extends ConsumerState<AddEditTricountPage> {
 
     if (token == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Utilisateur non authentifié")),
+        const SnackBar(content: Text("Utilisateur non authentifié")),
       );
       return;
     }
 
-    if (title.isEmpty || title.length < 3) {
-      setState(() {
-        _titleError = 'Le titre doit comporter au moins 3 caractères';
-      });
-      return;
+    _validateTitle();
+    _validateDescription();
+
+    if (_titleError != null || _descriptionError != null) {
+      return; // erreurs présentes, ne pas sauvegarder
     }
 
     setState(() {
-      _titleError = null;
       _saving = true;
     });
 
     try {
       final participantIds = await _fetchParticipantIds(participants);
-
       final tricountId = widget.initialTricount?.id ?? 0;
 
       final savedTricount = await TricountService.saveTricount(
@@ -120,7 +149,11 @@ class _TricountFormPageState extends ConsumerState<AddEditTricountPage> {
         _saving = false;
       });
 
-      Navigator.pop(context, savedTricount);
+      Navigator.pushReplacementNamed(
+        context,
+        '/view_tricount',
+        arguments: savedTricount,
+      );
     } catch (e) {
       setState(() {
         _saving = false;
@@ -145,35 +178,40 @@ class _TricountFormPageState extends ConsumerState<AddEditTricountPage> {
 
   @override
   Widget build(BuildContext context) {
-    // On filtre allUsers pour retirer ceux déjà participants
     final availableUsers = allUsers.entries
         .where((entry) => !participants.contains(entry.value))
         .toList()
       ..sort((a, b) => a.value.compareTo(b.value));
 
     final isEditing = widget.initialTricount != null;
+    final hasErrors = (_titleError != null || _descriptionError != null);
+
+    // Variable pour gérer la valeur sélectionnée dans Dropdown (pour reset après ajout)
+    String? dropdownValue;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isEditing ? 'Modifier un Tricount' : 'Ajouter un Tricount', style: TextStyle(color: Colors.white)),
+        title: Text(isEditing ? 'Modifier un Tricount' : 'Ajouter un Tricount', style: const TextStyle(color: Colors.white)),
         backgroundColor: Colors.blue,
         actions: [
           IconButton(
             icon: _saving
-                ? SizedBox(
+                ? const SizedBox(
               width: 24,
               height: 24,
               child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
             )
-                : Icon(Icons.save, color: Colors.white),
-            onPressed: _saving ? null : _saveTricount,
+                : const Icon(Icons.save, color: Colors.white),
+            onPressed: (_saving || hasErrors) ? null : _saveTricount,
             tooltip: 'Enregistrer',
           )
         ],
       ),
       body: Padding(
         padding: const EdgeInsets.all(16),
-        child: Form(
+        child: (currentUser == null)
+            ? const Center(child: CircularProgressIndicator())
+            : Form(
           key: _formKey,
           child: ListView(
             children: [
@@ -182,21 +220,32 @@ class _TricountFormPageState extends ConsumerState<AddEditTricountPage> {
                 decoration: InputDecoration(
                   labelText: 'Titre',
                   errorText: _titleError,
-                  border: OutlineInputBorder(),
+                  border: OutlineInputBorder(
+                    borderSide: BorderSide(color: _titleError != null ? Colors.red : Colors.grey),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderSide: BorderSide(color: _titleError != null ? Colors.red : Colors.blue),
+                  ),
                 ),
               ),
-              SizedBox(height: 8),
+              const SizedBox(height: 8),
               TextFormField(
                 controller: _descriptionController,
                 decoration: InputDecoration(
                   labelText: 'Description',
-                  border: OutlineInputBorder(),
+                  errorText: _descriptionError,
+                  border: OutlineInputBorder(
+                    borderSide: BorderSide(color: _descriptionError != null ? Colors.red : Colors.grey),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderSide: BorderSide(color: _descriptionError != null ? Colors.red : Colors.blue),
+                  ),
                 ),
                 maxLines: 3,
               ),
-              SizedBox(height: 20),
-              Text('Participants', style: TextStyle(fontSize: 18)),
-              SizedBox(height: 10),
+              const SizedBox(height: 20),
+              const Text('Participants', style: TextStyle(fontSize: 18)),
+              const SizedBox(height: 10),
               ...participants.map((p) {
                 final isCreator = p == currentUser;
                 return ListTile(
@@ -206,9 +255,12 @@ class _TricountFormPageState extends ConsumerState<AddEditTricountPage> {
                   ),
                   title: Text(p),
                   trailing: isCreator
-                      ? Icon(Icons.remove_circle_outline, color: Colors.grey) // Non supprimable
+                      ? IconButton(
+                    icon: const Icon(Icons.remove_circle_outline, color: Colors.grey),
+                    onPressed: null,
+                  )
                       : IconButton(
-                    icon: Icon(Icons.remove_circle_outline),
+                    icon: const Icon(Icons.remove_circle_outline),
                     onPressed: () {
                       setState(() {
                         participants.remove(p);
@@ -217,12 +269,13 @@ class _TricountFormPageState extends ConsumerState<AddEditTricountPage> {
                   ),
                 );
               }).toList(),
-              SizedBox(height: 10),
+              const SizedBox(height: 10),
               DropdownButtonFormField<String>(
-                decoration: InputDecoration(
+                decoration: const InputDecoration(
                   hintText: 'Ajouter un participant',
                   border: OutlineInputBorder(),
                 ),
+                value: null, // Toujours null pour forcer affichage hintText
                 items: availableUsers
                     .map((entry) => DropdownMenuItem<String>(
                   value: entry.value,
@@ -232,7 +285,6 @@ class _TricountFormPageState extends ConsumerState<AddEditTricountPage> {
                 onChanged: (val) {
                   if (val != null && !participants.contains(val)) {
                     setState(() {
-                      // Insérer en deuxième position (après le créateur)
                       participants.insert(1, val);
                     });
                   }

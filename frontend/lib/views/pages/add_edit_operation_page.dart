@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:prbd_2425_g01/models/tricount.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
+import 'package:prbd_2425_g01/providers/users_provider.dart';
 import 'package:prbd_2425_g01/core/services/tricount_service.dart';
 import 'package:prbd_2425_g01/providers/tricounts_provider.dart';
 import 'package:prbd_2425_g01/models/operation.dart';
-
 
 String formatDate(DateTime date) {
   return "${date.day.toString().padLeft(2, '0')}/"
@@ -15,7 +15,7 @@ String formatDate(DateTime date) {
 
 class AddEditOperationPage extends ConsumerStatefulWidget {
   final Tricount tricount;
-  final Operation? operation; 
+  final Operation? operation;
 
   AddEditOperationPage({
     required this.tricount,
@@ -48,6 +48,7 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
       _titleController.text = op.title;
       _amountController.text = op.amount.toString();
       selectedDate = op.operationDate;
+      _dateController.text = formatDate(selectedDate);
       paidBy = op.initiator;
       for (var r in op.repartitions) {
         ratios[r.userId] = r.weight;
@@ -56,15 +57,20 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
       _dateController.text = formatDate(selectedDate);
     }
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final currentUserId = ref.read(securityProvider.notifier).userId;
-      if (!isEditing) {
-        setState(() {
-          paidBy = currentUserId;
-          for (final p in widget.tricount.participants) {
-            ratios[p.id] = 1;
-          }
-        });
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final currentUserId = await ref.read(currentUserIdProvider);
+        if (!isEditing) {
+          setState(() {
+            paidBy = currentUserId;
+            for (final p in widget.tricount.participants) {
+              ratios[p.id] = 1;
+            }
+          });
+        }
+      } catch (e) {
+        debugPrint("Erreur récupération userId : $e");
+        // Optionnel : gérer l’erreur, afficher un message, etc.
       }
     });
   }
