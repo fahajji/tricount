@@ -3,8 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:prbd_2425_g01/models/tricount.dart';
 import 'package:prbd_2425_g01/core/services/tricount_service.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
-import 'package:prbd_2425_g01/providers/tricount_provider.dart';
-import 'package:prbd_2425_g01/providers/user_provider.dart';
+import 'package:prbd_2425_g01/providers/users_provider.dart';
 
 class AddEditTricountPage extends ConsumerStatefulWidget {
   final Tricount? initialTricount;
@@ -146,9 +145,10 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
         token: token,
       );
 
-      ref.invalidate(tricountsProvider);
+      setState(() {
+        _saving = false;
+      });
 
-      if (!mounted) return;
       Navigator.pushReplacementNamed(
         context,
         '/view_tricount',
@@ -158,7 +158,6 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
       setState(() {
         _saving = false;
       });
-      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Erreur lors de la sauvegarde: $e')),
       );

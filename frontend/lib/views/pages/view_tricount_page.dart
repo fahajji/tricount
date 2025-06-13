@@ -1,154 +1,109 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:prbd_2425_g01/providers/operation_provider.dart';
-import 'package:prbd_2425_g01/providers/tricount_provider.dart';
-import 'package:prbd_2425_g01/providers/user_provider.dart';
+import 'package:prbd_2425_g01/models/tricount.dart';
+import 'package:prbd_2425_g01/providers/operations_provider.dart';
+import 'package:prbd_2425_g01/providers/users_provider.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
 import 'package:prbd_2425_g01/core/services/tricount_service.dart';
-import 'package:collection/collection.dart';
+
 
 class ViewTricountPage extends ConsumerWidget {
-  final int tricountId;
+  final Tricount tricount;
 
-  const ViewTricountPage({required this.tricountId, super.key});
+  ViewTricountPage({required this.tricount});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tricountsAsync = ref.watch(tricountsProvider);
+    final operationsAsync = ref.watch(operationsProvider(tricount.id));
+    final usersMapAsync = ref.watch(usersProvider);
+    final authState = ref.watch(securityProvider);
 
-    return tricountsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Erreur: $e')),
-      data: (tricounts) {
-        final tricount = tricounts.firstWhereOrNull((t) => t.id == tricountId);
-
-        if (tricount == null) {
-          return const Center(child: Text("Tricount introuvable"));
-        }
-
-        final operations = ref.watch(operationsProvider(tricount.id));
-        final usersMapAsync = ref.watch(usersProvider);
-        final colorScheme = Theme.of(context).colorScheme;
-
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(tricount.title, style: TextStyle(color: colorScheme.onPrimary)),
-            backgroundColor: colorScheme.primary,
-            actions: [
-              IconButton(
-                icon: Icon(Icons.refresh, color: colorScheme.onPrimary),
-                onPressed: () {
-                  ref.refresh(operationsProvider(tricount.id));
-                  ref.refresh(usersProvider);
-                },
-              ),
-              IconButton(
-                icon: Icon(Icons.edit, color: colorScheme.onPrimary),
-                onPressed: () {
-                  Navigator.pushNamed(
-                    context,
-                    '/add_edit_tricount',
-                    arguments: tricount,
-                  );
-                },
-              ),
-              IconButton(
-                icon: Icon(Icons.delete, color: colorScheme.onPrimary),
-                onPressed: () async {
-                  final confirm = await showDialog<bool>(
-                    context: context,
-                    builder: (_) => AlertDialog(
-                      title: const Text('Confirmer la suppression'),
-                      content: const Text('Voulez-vous vraiment supprimer ce tricount ?'),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
-                        TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Supprimer')),
-                      ],
-                    ),
-                  );
-
-                  if (confirm == true) {
-                    try {
-                      final token = await ref.read(securityProvider.future);
-                      if (token == null) throw Exception("Non authentifié");
-
-                      await TricountService.deleteTricount(id: tricount.id, token: token);
-
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Tricount supprimé')),
-                      );
-
-                      Navigator.pop(context); // Retour après suppression
-                    } catch (e) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Erreur lors de la suppression : $e')),
-                      );
-                    }
-                  }
-                },
-              ),
-            ],
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tricount.title, style: TextStyle(color: Colors.white)),
+        backgroundColor: Colors.blue,
+        actions: [
+          IconButton(
+            icon: Icon(Icons.refresh, color: Colors.white),
+            onPressed: () {
+              ref.refresh(operationsProvider(tricount.id));
+              ref.refresh(usersProvider);
+            },
           ),
-          body: operations.isEmpty
-              ? Center(
-            child: Card(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              elevation: 4,
-              margin: const EdgeInsets.symmetric(horizontal: 24),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      "Your tricount is empty!",
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text("Click below to add your first expense!"),
-                    const SizedBox(height: 16),
-                    Center(
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: colorScheme.primary,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
-                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                        ),
-                        onPressed: () {
-                          Navigator.pushNamed(
-                            context,
-                            '/add_edit_operation',
-                            arguments: {
-                              'tricount': tricount,
-                              'operation': null,
-                            },
-                          );
-                        },
-                        child: Text(
-                          "Add an expense",
-                          style: TextStyle(color: colorScheme.onPrimary),
-                        ),
-                      ),
-                    ),
+          IconButton(
+            icon: Icon(Icons.edit, color: Colors.white),
+            onPressed: () {
+              Navigator.pushNamed(
+                context,
+                '/add_edit_tricount',
+                arguments: tricount,
+              );
+            },
+          ),
+          IconButton(
+            icon: Icon(Icons.delete, color: Colors.white),
+            onPressed: () async {
+              final confirm = await showDialog<bool>(
+                context: context,
+                builder: (_) => AlertDialog(
+                  title: Text('Confirmer la suppression'),
+                  content: Text('Voulez-vous vraiment supprimer ce tricount ?'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Annuler')),
+                    TextButton(onPressed: () => Navigator.pop(context, true), child: Text('Supprimer')),
                   ],
                 ),
-              ),
-            ),
+              );
+
+              if (confirm == true) {
+                try {
+                  final token = await ref.read(securityProvider.future);
+                  if (token == null) throw Exception("Non authentifié");
+
+                  await TricountService.deleteTricount(id: tricount.id, token: token);
+
+                  // Mettre à jour la liste localement ou rafraîchir
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Tricount supprimé')),
+                  );
+                } catch (e) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Erreur lors de la suppression : $e')),
+                  );
+                }
+              }
+            },
           )
-              : Column(
+        ],
+      ),
+      body: operationsAsync.when(
+        loading: () => Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('Erreur : $e')),
+        data: (operationsUnsorted) {
+          final userId = ref.watch(securityProvider.notifier);
+
+          final operations = operationsUnsorted
+            ..sort((a, b) => b.operationDate.compareTo(a.operationDate) != 0
+                ? b.operationDate.compareTo(a.operationDate)
+                : b.id.compareTo(a.id));
+
+          final totalExpenses = operations.fold<double>(0, (sum, op) => sum + op.amount);
+/*
+          final myTotal = operations.fold<double>(0, (sum, op) => sum + (op.split[userId] ?? 0));
+*/
+
+          final hasOperations = operations.isNotEmpty;
+
+          return Column(
             children: [
               Padding(
                 padding: const EdgeInsets.all(12.0),
                 child: GestureDetector(
-                  onTap: () {
-                    Navigator.pushNamed(
-                      context,
-                      '/balance',
-                      arguments: tricount.id,
-                    );
-                  },
+                  onTap: hasOperations ? () {
+                    // TODO: Naviguer vers la page de balance
+                  } : null,
                   child: Card(
-                    color: Colors.green,
+                    color: hasOperations ? Colors.green : Colors.grey[300],
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     elevation: 2,
                     child: Container(
@@ -157,12 +112,12 @@ class ViewTricountPage extends ConsumerWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.compare_arrows, color: Colors.blue),
+                          Icon(Icons.compare_arrows, color: hasOperations ? Colors.blue : Colors.grey),
                           const SizedBox(width: 10),
                           Text(
                             "View Balance",
                             style: TextStyle(
-                              color: Colors.white,
+                              color: hasOperations ? Colors.white : Colors.grey[600],
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
@@ -173,8 +128,10 @@ class ViewTricountPage extends ConsumerWidget {
                   ),
                 ),
               ),
+
               Expanded(
-                child: ListView.builder(
+                child: hasOperations
+                    ? ListView.builder(
                   itemCount: operations.length,
                   itemBuilder: (_, index) {
                     final op = operations[index];
@@ -195,9 +152,8 @@ class ViewTricountPage extends ConsumerWidget {
                         );
                       },
                       child: Card(
-                        key: ValueKey(op.id),
                         elevation: 2,
-                        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        margin: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         child: Padding(
                           padding: const EdgeInsets.all(12.0),
@@ -210,7 +166,7 @@ class ViewTricountPage extends ConsumerWidget {
                                   Expanded(
                                     child: Text(
                                       op.title,
-                                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
@@ -219,7 +175,7 @@ class ViewTricountPage extends ConsumerWidget {
                                     children: [
                                       Text(
                                         "${op.amount.toStringAsFixed(2)} €",
-                                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                                       ),
                                       Text(
                                         _formatDate(op.operationDate),
@@ -229,7 +185,7 @@ class ViewTricountPage extends ConsumerWidget {
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 6),
+                              SizedBox(height: 6),
                               Text("Paid by $initiatorName", style: TextStyle(color: Colors.grey[700])),
                             ],
                           ),
@@ -237,72 +193,85 @@ class ViewTricountPage extends ConsumerWidget {
                       ),
                     );
                   },
+                )
+                    : Center(
+                  child: Card(
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    elevation: 4,
+                    margin: EdgeInsets.symmetric(horizontal: 24),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            "Your tricount is empty!",
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                          ),
+                          SizedBox(height: 8),
+                          Text("Click below to add your first expense!"),
+                          SizedBox(height: 16),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.blue,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                            ),
+                            onPressed: () {
+                              Navigator.pushNamed(
+                                context,
+                                '/add_operation',
+                                arguments: tricount,
+                              );
+                            },
+                            child: Text("Add an expense", style: TextStyle(color: Colors.white)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceVariant,
-                  border: Border(top: BorderSide(color: Colors.grey.shade300)),
-                ),
+                padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                color: Colors.grey[200],
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          "MY TOTAL",
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${(tricount.myTotal ?? 0).toStringAsFixed(2)} €\n',
-                          style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-                        ),
+                        Text("MY TOTAL", style: TextStyle(fontWeight: FontWeight.bold)),
+/*
+                        Text("${myTotal.toStringAsFixed(2)} €"),
+*/
                       ],
                     ),
                     FloatingActionButton(
+                      backgroundColor: Colors.blue,
                       onPressed: () {
                         Navigator.pushNamed(
                           context,
-                          '/add_edit_operation',
-                          arguments: {
-                            'tricount': tricount,
-                            'operation': null,
-                          },
+                          '/add_operation',
+                          arguments: tricount,
                         );
                       },
-                      backgroundColor: Theme.of(context).colorScheme.primary,
-                      child: Icon(Icons.add, color: Theme.of(context).colorScheme.onPrimary),
-                      tooltip: "Ajouter une opération",
+                      child: Icon(Icons.add, color: Colors.white),
                     ),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text(
-                          "TOTAL EXPENSES",
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${(tricount.totalExpenses ?? 0).toStringAsFixed(2)} €\n',
-                          style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-                        ),
+                        Text("TOTAL EXPENSES", style: TextStyle(fontWeight: FontWeight.bold)),
+                        Text("${totalExpenses.toStringAsFixed(2)} €"),
                       ],
                     ),
                   ],
                 ),
-              ),
+              )
             ],
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 

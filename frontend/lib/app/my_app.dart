@@ -28,8 +28,9 @@ class MyApp extends ConsumerWidget {
         '/login': (context) => LoginPage(),
         '/signup': (context) => SignupPage(),
         '/tricounts': (context) => TricountListPage(),
-        '/add_tricount': (context) => AddEditTricountPage(),
+        // Supprime '/add_edit_tricount' ici
       },
+
       onGenerateRoute: (settings) {
         if (settings.name == '/view_tricount') {
           final tricount = settings.arguments as Tricount;
@@ -38,10 +39,17 @@ class MyApp extends ConsumerWidget {
           );
         }
 
+        if (settings.name == '/add_edit_tricount') {
+          final tricount = settings.arguments as Tricount?;
+          return MaterialPageRoute(
+            builder: (_) => AddEditTricountPage(initialTricount: tricount),
+          );
+        }
+
         if (settings.name == '/add_edit_operation') {
           final args = settings.arguments as Map<String, dynamic>;
           final tricount = args['tricount'] as Tricount;
-          final operation = args['operation'] as Operation?; 
+          final operation = args['operation'] as Operation?;
           return MaterialPageRoute(
             builder: (_) => AddEditOperationPage(
               tricount: tricount,
@@ -52,7 +60,8 @@ class MyApp extends ConsumerWidget {
         return null;
       },
 
+
     );
   }
-  
+
 }
