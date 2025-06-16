@@ -254,37 +254,8 @@ CREATE CONSTRAINT TRIGGER check_operation_has_repartition
 EXECUTE FUNCTION check_operation_has_repartition();*/
 
 -- ============================
--- TABLE : repartitions
+-- Contraintes Répartition
 -- ============================
 
--- Contraintes
 ALTER TABLE repartitions
     ADD CONSTRAINT positive_weight CHECK (weight > 0);
-
--- ============================
--- TRIGGERS : repartitions
--- ============================
-
-/*-- Fonction trigger qui vérifie qu'une opération a au moins une répartition
-CREATE OR REPLACE FUNCTION check_operation_has_repartition()
-    RETURNS TRIGGER AS $$
-BEGIN
-    -- Vérifie qu'il existe au moins une répartition pour l'opération NEW.id
-    IF NOT EXISTS (
-        SELECT 1 FROM repartitions WHERE operation_id = NEW.id
-    ) THEN
-        RAISE EXCEPTION 'Operation % must have at least one repartition', NEW.id;
-    END IF;
-
-    RETURN NULL; -- Obligatoire pour un CONSTRAINT TRIGGER
-END;
-$$ LANGUAGE plpgsql;
-
-DROP TRIGGER IF EXISTS check_operation_has_repartition ON operations;
-
-CREATE CONSTRAINT TRIGGER check_operation_has_repartition
-    AFTER INSERT OR UPDATE ON operations
-    DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW
-EXECUTE FUNCTION check_operation_has_repartition();*/
-
