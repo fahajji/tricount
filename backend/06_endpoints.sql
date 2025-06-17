@@ -44,7 +44,9 @@ create type tricount_type as (
                                  created_at date,
                                  creator int,
                                  participants participant_type[],
-                                 operations operation_type[]
+                                 operations operation_type[],
+                                 total_expenses numeric,
+                                 my_total numeric
                              );
 
 
@@ -53,18 +55,23 @@ create type tricount_type as (
   Function reset
  **************************************************************/
 
-
 create or replace function reset_database()
     returns void as $$
 begin
+    alter table participants disable trigger trg_prevent_creator_participation_deletion;
+    alter table participants disable trigger trg_prevent_participant_in_use_deletion;
+
     delete from repartitions;
     delete from operations;
     delete from participants;
     delete from tricounts;
+
+    alter table participants enable trigger trg_prevent_creator_participation_deletion;
+    alter table participants enable trigger trg_prevent_participant_in_use_deletion;
 end;
+    
 $$ language plpgsql security definer;
-
-
+grant execute on function reset_database() to public;
 
 /**************************************************************
   Function get_my_tricounts
@@ -79,6 +86,8 @@ declare
     tricount_row record;
     participant_array participant_type[];
     operation_array operation_type[];
+    total_exp numeric := 0;
+    my_total numeric := 0;
 begin
     if current_email is null then
         raise exception 'JWT manquant ou invalide';
@@ -125,7 +134,20 @@ begin
                      where o.tricount_id = tricount_row.id
                  ) as op_row;
 
-            -- Retour du tricount enrichi
+            -- Récupérer total des dépenses via la vue tricount_total_expenses
+            select coalesce(total_exp, 0)
+            into total_exp
+            from tricount_total_expenses
+            where tricount_id = tricount_row.id;
+
+            -- Récupérer total dû par l'utilisateur via user_total_expenses
+            select coalesce(my_total, 0)
+            into my_total
+            from user_total_expenses
+            where tricount_id = tricount_row.id
+              and user_id = current_user_id;
+
+            -- Retour du tricount enrichi avec total_expenses et total_due
             return next (
                          tricount_row.id,
                          tricount_row.title,
@@ -133,12 +155,18 @@ begin
                          tricount_row.created_at,
                          tricount_row.creator,
                          participant_array,
-                         operation_array
+                         operation_array,
+                         total_exp::numeric,
+                         my_total::numeric
                 )::tricount_type;
+
         end loop;
 end;
 $$ language plpgsql stable security definer;
+
 grant execute on function get_my_tricounts() to public;
+
+
 
 /**************************************************************
   Function get_user_data
@@ -291,6 +319,8 @@ declare
     v_operations operation_type[] := '{}';
     p int;
     v_existing_participants int[];
+    v_total_expenses numeric := 0;
+    v_my_total numeric := 0;
 begin
     if v_email is null then
         raise exception 'authentication required';
@@ -354,7 +384,9 @@ begin
             v_new.created_at,
             v_new.creator,
             v_participants,
-            v_operations
+            v_operations,
+            v_total_expenses,  
+            v_my_total        
         )::tricount_type;
 end;
 $$ language plpgsql volatile security definer;

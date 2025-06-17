@@ -7,6 +7,8 @@ class Tricount {
   final DateTime createdAt;
   final int creator;
   final List<Participant> participants;
+  final double totalExpenses; 
+  final double myTotal;       
 
   Tricount({
     required this.id,
@@ -15,6 +17,8 @@ class Tricount {
     required this.createdAt,
     required this.creator,
     required this.participants,
+    required this.totalExpenses,
+    required this.myTotal,
   });
 
   static String? validateTitle(String? title) {
@@ -37,7 +41,8 @@ class Tricount {
     creator: json['creator'],
     participants: (json['participants'] as List<dynamic>?)
         ?.map((p) => Participant.fromJson(p))
-        .toList() ??
-        [],
+        .toList() ?? [],
+    totalExpenses: (json['total_expenses'] ?? 0).toDouble(),
+    myTotal: (json['my_total'] ?? 0).toDouble(),
   );
 }

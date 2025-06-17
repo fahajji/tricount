@@ -1,4 +1,32 @@
 -- ============================
+-- Vue de calcul du total de dépense d'un Tricount
+-- ============================
+
+CREATE OR REPLACE VIEW tricount_total_expenses AS
+SELECT tricount_id, SUM(amount) AS total_expenses
+FROM operations
+GROUP BY tricount_id;
+
+-- ============================
+-- Vue : total des dépenses à la charge de chaque utilisateur dans un tricount
+-- ============================
+
+CREATE OR REPLACE VIEW user_total_expenses AS
+SELECT
+    o.tricount_id,
+    r.user_id,
+    ROUND(SUM(o.amount * r.weight / total_weight)::numeric, 2) AS total_expense
+FROM repartitions r
+         JOIN operations o ON o.id = r.operation_id
+         JOIN (
+    SELECT operation_id, SUM(weight) AS total_weight
+    FROM repartitions
+    GROUP BY operation_id
+) rw ON rw.operation_id = r.operation_id
+GROUP BY o.tricount_id, r.user_id, rw.total_weight;
+
+
+-- ============================
 -- Vue de calcul des soldes des participants
 -- ============================
 CREATE OR REPLACE VIEW tricount_balances AS
@@ -30,7 +58,7 @@ FROM participants p
 GROUP BY p.tricount_id, p.user_id;
 
 
-
+/*
 
 CREATE OR REPLACE FUNCTION get_user_total_expenses(tricount int, user_id int)
     RETURNS numeric AS $$
@@ -41,5 +69,5 @@ BEGIN
         WHERE operations.tricount_id = tricount AND operations.initiator = user_id
     );
 END;
-$$ LANGUAGE plpgsql STABLE;
+$$ LANGUAGE plpgsql STABLE;*/
 
