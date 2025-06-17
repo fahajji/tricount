@@ -1,5 +1,4 @@
 import 'participant.dart';
-import 'operation.dart';
 
 class Tricount {
   final int id;
@@ -8,9 +7,8 @@ class Tricount {
   final DateTime createdAt;
   final int creator;
   final List<Participant> participants;
-  final double? totalExpenses;
-  final double? myTotal;
-  final List<Operation> operations; 
+  final double totalExpenses; 
+  final double myTotal;       
 
   Tricount({
     required this.id,
@@ -21,7 +19,6 @@ class Tricount {
     required this.participants,
     required this.totalExpenses,
     required this.myTotal,
-    required this.operations,
   });
 
   static String? validateTitle(String? title) {
@@ -47,9 +44,5 @@ class Tricount {
         .toList() ?? [],
     totalExpenses: (json['total_expenses'] ?? 0).toDouble(),
     myTotal: (json['my_total'] ?? 0).toDouble(),
-    operations: (json['operations'] as List<dynamic>?)
-        ?.whereType<Map<String, dynamic>>()
-        .map(Operation.fromJson)
-        .toList() ?? [],
   );
 }

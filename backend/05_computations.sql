@@ -15,7 +15,7 @@ CREATE OR REPLACE VIEW user_total_expenses AS
 SELECT
     o.tricount_id,
     r.user_id,
-    ROUND(SUM(o.amount * r.weight / total_weight)::numeric, 2) AS my_total
+    ROUND(SUM(o.amount * r.weight / total_weight)::numeric, 2) AS total_expense
 FROM repartitions r
          JOIN operations o ON o.id = r.operation_id
          JOIN (
@@ -23,7 +23,7 @@ FROM repartitions r
     FROM repartitions
     GROUP BY operation_id
 ) rw ON rw.operation_id = r.operation_id
-GROUP BY o.tricount_id, r.user_id;
+GROUP BY o.tricount_id, r.user_id, rw.total_weight;
 
 
 -- ============================
@@ -49,7 +49,7 @@ SELECT
              ), 0) AS balance
 FROM participants p
          LEFT JOIN operations op ON op.tricount_id = p.tricount_id
-         LEFT JOIN operation os ON os.operation_id = op.id
+         LEFT JOIN operation_shares os ON os.operation_id = op.id
          LEFT JOIN (
     SELECT operation_id, SUM(weight) AS total_weight
     FROM operation_shares
@@ -58,7 +58,7 @@ FROM participants p
 GROUP BY p.tricount_id, p.user_id;
 
 
-
+/*
 
 CREATE OR REPLACE FUNCTION get_user_total_expenses(tricount int, user_id int)
     RETURNS numeric AS $$
@@ -69,5 +69,5 @@ BEGIN
         WHERE operations.tricount_id = tricount AND operations.initiator = user_id
     );
 END;
-$$ LANGUAGE plpgsql STABLE;
+$$ LANGUAGE plpgsql STABLE;*/
 

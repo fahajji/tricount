@@ -2,36 +2,41 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:prbd_2425_g01/models/tricount.dart';
 import 'package:prbd_2425_g01/providers/operations_provider.dart';
+import 'package:prbd_2425_g01/providers/tricounts_provider.dart';
 import 'package:prbd_2425_g01/providers/users_provider.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
 import 'package:prbd_2425_g01/core/services/tricount_service.dart';
 
-
 class ViewTricountPage extends ConsumerWidget {
-  final Tricount tricount;
+  final int tricountId;
 
-  ViewTricountPage({required this.tricount});
+  const ViewTricountPage({required this.tricountId, super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final operationsAsync = ref.watch(operationsProvider(tricount.id));
+    final operationsAsync = ref.watch(operationsProvider(tricountId));
     final usersMapAsync = ref.watch(usersProvider);
-    final authState = ref.watch(securityProvider);
+    final tricount = ref.watch(tricountByIdProvider(tricountId));
+    if (tricount == null) {
+      return Center(child: Text("Tricount introuvable"));
+    }
+
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(tricount.title, style: TextStyle(color: Colors.white)),
-        backgroundColor: Colors.blue,
+        title: Text(tricount.title, style: TextStyle(color: colorScheme.onPrimary)),
+        backgroundColor: colorScheme.primary,
         actions: [
           IconButton(
-            icon: Icon(Icons.refresh, color: Colors.white),
+            icon: Icon(Icons.refresh, color: colorScheme.onPrimary),
             onPressed: () {
               ref.refresh(operationsProvider(tricount.id));
               ref.refresh(usersProvider);
             },
           ),
           IconButton(
-            icon: Icon(Icons.edit, color: Colors.white),
+            icon: Icon(Icons.edit, color: colorScheme.onPrimary),
             onPressed: () {
               Navigator.pushNamed(
                 context,
@@ -41,7 +46,7 @@ class ViewTricountPage extends ConsumerWidget {
             },
           ),
           IconButton(
-            icon: Icon(Icons.delete, color: Colors.white),
+            icon: Icon(Icons.delete, color: colorScheme.onPrimary),
             onPressed: () async {
               final confirm = await showDialog<bool>(
                 context: context,
@@ -62,7 +67,6 @@ class ViewTricountPage extends ConsumerWidget {
 
                   await TricountService.deleteTricount(id: tricount.id, token: token);
 
-                  // Mettre à jour la liste localement ou rafraîchir
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text('Tricount supprimé')),
                   );
@@ -87,11 +91,6 @@ class ViewTricountPage extends ConsumerWidget {
                 ? b.operationDate.compareTo(a.operationDate)
                 : b.id.compareTo(a.id));
 
-          final totalExpenses = operations.fold<double>(0, (sum, op) => sum + op.amount);
-/*
-          final myTotal = operations.fold<double>(0, (sum, op) => sum + (op.split[userId] ?? 0));
-*/
-
           final hasOperations = operations.isNotEmpty;
 
           return Column(
@@ -99,9 +98,13 @@ class ViewTricountPage extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.all(12.0),
                 child: GestureDetector(
-                  onTap: hasOperations ? () {
-                    // TODO: Naviguer vers la page de balance
-                  } : null,
+                  onTap: hasOperations
+                      ? () {
+                    Navigator.pushNamed(context, '/balance',
+                        arguments: tricountId
+                    );
+                  }
+                      : null,
                   child: Card(
                     color: hasOperations ? Colors.green : Colors.grey[300],
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -128,7 +131,6 @@ class ViewTricountPage extends ConsumerWidget {
                   ),
                 ),
               ),
-
               Expanded(
                 child: hasOperations
                     ? ListView.builder(
@@ -152,6 +154,7 @@ class ViewTricountPage extends ConsumerWidget {
                         );
                       },
                       child: Card(
+                        key: ValueKey(op.id),
                         elevation: 2,
                         margin: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -211,20 +214,29 @@ class ViewTricountPage extends ConsumerWidget {
                           SizedBox(height: 8),
                           Text("Click below to add your first expense!"),
                           SizedBox(height: 16),
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.blue,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
-                              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                          Center(
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: colorScheme.primary,
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(30)),
+                                padding: EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                              ),
+                              onPressed: () {
+                                Navigator.pushNamed(
+                                  context,
+                                  '/add_edit_operation',
+                                  arguments: {
+                                    'tricount': tricount,
+                                    'operation': null,
+                                  },
+                                );
+                              },
+                              child: Text(
+                                "Add an expense",
+                                style: TextStyle(color: colorScheme.onPrimary),
+                              ),
                             ),
-                            onPressed: () {
-                              Navigator.pushNamed(
-                                context,
-                                '/add_operation',
-                                arguments: tricount,
-                              );
-                            },
-                            child: Text("Add an expense", style: TextStyle(color: Colors.white)),
                           ),
                         ],
                       ),
@@ -234,40 +246,66 @@ class ViewTricountPage extends ConsumerWidget {
               ),
               Container(
                 padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                color: Colors.grey[200],
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceVariant,
+                  border: Border(top: BorderSide(color: Colors.grey.shade300)),
+                ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text("MY TOTAL", style: TextStyle(fontWeight: FontWeight.bold)),
-/*
-                        Text("${myTotal.toStringAsFixed(2)} €"),
-*/
+                        Text(
+                          "MY TOTAL",
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          '${tricount.myTotal.toStringAsFixed(2)} €\n',
+                          style: TextStyle(color: Colors.black),
+                        ),
                       ],
                     ),
                     FloatingActionButton(
-                      backgroundColor: Colors.blue,
                       onPressed: () {
                         Navigator.pushNamed(
                           context,
-                          '/add_operation',
-                          arguments: tricount,
+                          '/add_edit_operation',
+                          arguments: {
+                            'tricount': tricount,
+                            'operation': null,
+                          },
                         );
                       },
-                      child: Icon(Icons.add, color: Colors.white),
+                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      child: Icon(Icons.add, color: Theme.of(context).colorScheme.onPrimary),
+                      tooltip: "Ajouter une opération",
                     ),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text("TOTAL EXPENSES", style: TextStyle(fontWeight: FontWeight.bold)),
-                        Text("${totalExpenses.toStringAsFixed(2)} €"),
+                        Text(
+                          "TOTAL EXPENSES",
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          '${tricount.totalExpenses.toStringAsFixed(2)} €\n',
+                          style: TextStyle(fontSize: 16, color: Colors.black),
+                        ),
                       ],
                     ),
                   ],
                 ),
-              )
+              ),
             ],
           );
         },

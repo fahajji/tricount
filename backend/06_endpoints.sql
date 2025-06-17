@@ -49,6 +49,8 @@ create type tricount_type as (
                                  my_total numeric
                              );
 
+
+
 /**************************************************************
   Function reset
  **************************************************************/
@@ -71,24 +73,6 @@ end;
 $$ language plpgsql security definer;
 grant execute on function reset_database() to public;
 
-
-/**************************************************************
-  Function reset
- **************************************************************/
-
-
-create or replace function reset_database()
-    returns void as $$
-begin
-    delete from repartitions;
-    delete from operations;
-    delete from participants;
-    delete from tricounts;
-end;
-$$ language plpgsql security definer;
-
-
-
 /**************************************************************
   Function get_my_tricounts
  **************************************************************/
@@ -99,12 +83,11 @@ $$
 declare
     current_email text := auth.email();
     current_user_id int;
-    is_admin boolean;
     tricount_row record;
     participant_array participant_type[];
     operation_array operation_type[];
     total_exp numeric := 0;
-    total_user numeric := 0;
+    my_total numeric := 0;
 begin
     if current_email is null then
         raise exception 'JWT manquant ou invalide';
@@ -118,15 +101,11 @@ begin
         raise exception 'Utilisateur introuvable pour l''email: %', current_email;
     end if;
 
-    -- Vérifie si l'utilisateur est admin
-    is_admin := is_admin();
-
     for tricount_row in
         select distinct t.id, t.title, t.description, t.created_at, t.creator
         from tricounts t
                  left join participants p on p.tricount_id = t.id
-        where is_admin
-           or t.creator = current_user_id
+        where t.creator = current_user_id
            or p.user_id = current_user_id
         loop
             -- Participants enrichis
@@ -156,23 +135,19 @@ begin
                  ) as op_row;
 
             -- Récupérer total des dépenses via la vue tricount_total_expenses
-            select total_expenses
+            select coalesce(total_exp, 0)
             into total_exp
             from tricount_total_expenses
             where tricount_id = tricount_row.id;
 
             -- Récupérer total dû par l'utilisateur via user_total_expenses
-            if is_admin then
-                total_user := 0; -- Les admins n'ont pas de total personnel
-            else
-                select my_total
-                into total_user
-                from user_total_expenses
-                where tricount_id = tricount_row.id
-                  and user_id = current_user_id;
-            end if;
+            select coalesce(my_total, 0)
+            into my_total
+            from user_total_expenses
+            where tricount_id = tricount_row.id
+              and user_id = current_user_id;
 
-            -- Retour du tricount enrichi
+            -- Retour du tricount enrichi avec total_expenses et total_due
             return next (
                          tricount_row.id,
                          tricount_row.title,
@@ -182,7 +157,7 @@ begin
                          participant_array,
                          operation_array,
                          total_exp::numeric,
-                         total_user::numeric
+                         my_total::numeric
                 )::tricount_type;
 
         end loop;
@@ -190,6 +165,7 @@ end;
 $$ language plpgsql stable security definer;
 
 grant execute on function get_my_tricounts() to public;
+
 
 
 /**************************************************************
@@ -343,9 +319,8 @@ declare
     v_operations operation_type[] := '{}';
     p int;
     v_existing_participants int[];
-    total_exp numeric := 0;
-    total_user numeric := 0;
-
+    v_total_expenses numeric := 0;
+    v_my_total numeric := 0;
 begin
     if v_email is null then
         raise exception 'authentication required';
@@ -410,8 +385,8 @@ begin
             v_new.creator,
             v_participants,
             v_operations,
-            total_exp::numeric,
-            total_user::numeric
+            v_total_expenses,  
+            v_my_total        
         )::tricount_type;
 end;
 $$ language plpgsql volatile security definer;
@@ -456,7 +431,7 @@ begin
     end if;
 
     -- Vérifie que l'utilisateur est bien le créateur
-    if v_tricount.creator <> v_user_id and not is_admin() then
+    if v_tricount.creator <> v_user_id then
         raise exception 'access denied'
             using errcode = 'P0001';
     end if;
@@ -472,7 +447,7 @@ $$ language plpgsql volatile security definer;
 grant execute on function delete_tricount(int) to authenticated;
 
 /**************************************************************
-  Function save_operation
+  Function delete_tricount
  **************************************************************/
 
 create or replace function save_operation(
@@ -488,7 +463,7 @@ create or replace function save_operation(
 $$
 declare
     v_op operations;
-    v_now timestamp := now();
+    v_created_at timestamp := now();
     v_id int := id;
     v_title text := title;
     v_amount numeric := amount;
@@ -502,7 +477,7 @@ begin
 
     if v_id is null or v_id = 0 then
         insert into operations(title, amount, operation_date, tricount_id, initiator, created_at)
-        values (v_title, v_amount, v_operation_date, v_tricount_id, v_initiator, v_now)
+        values (v_title, v_amount, v_operation_date, v_tricount_id, v_initiator, v_created_at)
         returning * into v_op;
     else
         update operations o
@@ -535,14 +510,16 @@ begin
             'amount', v_op.amount,
             'operation_date', to_char(v_op.operation_date, 'YYYY-MM-DD'),
             'initiator', v_op.initiator,
-            'tricount_id', v_op.tricount_id,
             'created_at', v_op.created_at,
             'repartitions', (
-                select jsonb_object_agg(r.user_id::text, r.weight)
-                from repartitions r
-                where r.operation_id = v_op.id
+                select jsonb_agg(jsonb_build_object(
+                        'user', user_id,
+                        'weight', weight
+                                 ))
+                from repartitions
+                where operation_id = v_op.id
             )
-    );
+           );
 end;
 $$ language plpgsql volatile security definer;
 
@@ -649,7 +626,39 @@ $$ language plpgsql stable security definer;
 grant execute on function get_tricount_balance(int) to public;
 
 
+/**************************************************************
+  Function get_operations_by_tricount
+ **************************************************************/
 
+create or replace function get_operations_by_tricount(p_tricount_id int)
+    returns table (
+                      id int,
+                      title varchar,
+                      amount numeric(10,2),
+                      operation_date date,
+                      initiator int,
+                      created_at date,
+                      tricount_id int
+                  )
+as
+$$
+begin
+    return query
+        select
+            operations.id,
+            operations.title,
+            round(operations.amount::numeric, 2),
+            operations.operation_date,
+            operations.initiator,
+            operations.created_at,
+            operations.tricount_id
+        from operations
+        where operations.tricount_id = p_tricount_id
+        order by operations.operation_date desc;
+end;
+$$ language plpgsql stable security definer;
+
+grant execute on function get_operations_by_tricount(int) to public;
 
 
 
