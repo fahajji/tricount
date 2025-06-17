@@ -3,38 +3,40 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:prbd_2425_g01/providers/tricounts_provider.dart';
 import 'package:prbd_2425_g01/providers/users_provider.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
-
-
-// Provider pour gérer le mode sombre
-final darkModeProvider = StateProvider<bool>((ref) => false);
+import 'package:prbd_2425_g01/core/services/reset_service.dart';
+import 'package:prbd_2425_g01/providers/theme_provider.dart';
 
 class TricountListPage extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tricountsAsync = ref.watch(tricountsProvider);
     final usersMapAsync = ref.watch(usersProvider);
-    final isDarkMode = ref.watch(darkModeProvider);
+    final themeMode = ref.watch(themeModeProvider);
+    final isDarkMode = themeMode == ThemeMode.dark;
+
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: Colors.blue,
+        backgroundColor: colorScheme.primary,
         leading: Builder(
           builder: (context) => IconButton(
-            icon: Icon(Icons.menu, color: Colors.white),
+            icon: Icon(Icons.menu, color: colorScheme.onPrimary),
             onPressed: () => Scaffold.of(context).openDrawer(),
           ),
         ),
-        title: Text('Your Tricounts', style: TextStyle(color: Colors.white)),
+        title: Text('Your Tricounts', style: TextStyle(color: colorScheme.onPrimary)),
         actions: [
           IconButton(
             onPressed: () => ref.refresh(tricountsProvider),
-            icon: Icon(Icons.refresh, color: Colors.white),
+            icon: Icon(Icons.refresh, color: colorScheme.onPrimary),
           ),
           IconButton(
             onPressed: () {
-              Navigator.pushNamed(context, '/add_tricount');
+              Navigator.pushNamed(context, '/add_edit_tricount');
             },
-            icon: Icon(Icons.add, color: Colors.white),
+            icon: Icon(Icons.add, color: colorScheme.onPrimary),
           ),
         ],
       ),
@@ -45,7 +47,7 @@ class TricountListPage extends HookConsumerWidget {
             Container(
               height: 120,
               width: double.infinity,
-              color: Colors.blue,
+              color: colorScheme.primary,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               alignment: Alignment.bottomLeft,
               child: Column(
@@ -54,48 +56,80 @@ class TricountListPage extends HookConsumerWidget {
                 children: [
                   Text(
                     ref.watch(securityProvider.notifier).fullName ?? 'Utilisateur inconnu',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: colorScheme.onPrimary),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     ref.watch(securityProvider.notifier).email ?? 'Email non disponible',
-                    style: const TextStyle(fontSize: 14, color: Colors.white70),
+                    style: TextStyle(fontSize: 14, color: colorScheme.onPrimary.withOpacity(0.7)),
                   ),
                 ],
               ),
             ),
             Expanded(
               child: Container(
-                color: Colors.grey[200], // même couleur que ton container actuel
+                color: colorScheme.surface,
                 child: ListView(
                   padding: EdgeInsets.zero,
                   children: [
                     ListTile(
-                      leading: Icon(Icons.nights_stay, color: Colors.black),
-                      title: Text('Switch to Dark Mode'),
+                      leading: Icon(Icons.nightlight_sharp, color: colorScheme.onSurface),
+                      title: Text(
+                        isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+                        style: TextStyle(color: colorScheme.onSurface),
+                      ),
                       onTap: () {
-                        ref.read(darkModeProvider.notifier).state = !isDarkMode;
+                        ref.read(themeModeProvider.notifier).state =
+                        isDarkMode ? ThemeMode.light : ThemeMode.dark;
                       },
                       selected: isDarkMode,
                     ),
                     ListTile(
-                      leading: Icon(Icons.logout),
-                      title: Text('Logout'),
+                      leading: Icon(Icons.logout, color: colorScheme.onSurface),
+                      title: Text('Logout', style: TextStyle(color: colorScheme.onSurface)),
                       onTap: () {
                         Navigator.pop(context);
                         Navigator.pushReplacementNamed(context, '/login');
                       },
                     ),
                     ListTile(
-                      leading: Icon(Icons.refresh),
-                      title: Text('Reset Database'),
-                      onTap: () {
-                        Navigator.pop(context);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Reset database triggered')),
+                      leading: Icon(Icons.recycling, color: colorScheme.onSurface),
+                      title: Text('Reset Database', style: TextStyle(color: colorScheme.onSurface)),
+                      onTap: () async {
+                        final confirm = await showDialog<bool>(
+                          context: context,
+                          builder: (_) => AlertDialog(
+                            title: Text('Confirmation'),
+                            content: Text('Are you sure you want to reset the database?'),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(context, true),
+                                child: Text('Yes'),
+                              ),
+                              TextButton(
+                                onPressed: () => Navigator.pop(context, false),
+                                child: Text('No'),
+                              ),
+                            ],
+                          ),
                         );
+
+                        if (confirm == true) {
+                          try {
+                            await ResetService.resetDatabase();
+                            Navigator.pushNamedAndRemoveUntil(
+                              context,
+                              '/login',
+                                  (route) => false,
+                            );
+                          } catch (e) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Reset failed: $e')),
+                            );
+                          }
+                        }
                       },
-                    ),
+                    )
                   ],
                 ),
               ),
@@ -103,7 +137,7 @@ class TricountListPage extends HookConsumerWidget {
           ],
         ),
       ),
-      
+
       body: tricountsAsync.when(
         loading: () => Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Erreur : $e')),
@@ -114,6 +148,7 @@ class TricountListPage extends HookConsumerWidget {
                 elevation: 2,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 margin: const EdgeInsets.all(24),
+                color: colorScheme.surface,
                 child: Padding(
                   padding: const EdgeInsets.all(24.0),
                   child: Column(
@@ -121,20 +156,20 @@ class TricountListPage extends HookConsumerWidget {
                     children: [
                       Text(
                         'No tricount yet!',
-                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
                       ),
                       SizedBox(height: 8),
                       Text(
                         'Create your first tricount now!',
-                        style: TextStyle(fontSize: 16, color: Colors.black54),
+                        style: TextStyle(fontSize: 16, color: colorScheme.onSurface.withOpacity(0.7)),
                       ),
                       SizedBox(height: 16),
                       ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
+                        style: ElevatedButton.styleFrom(backgroundColor: colorScheme.primary),
                         onPressed: () {
-                          Navigator.pushNamed(context, '/add_tricount');
+                          Navigator.pushNamed(context, '/add_edit_tricount');
                         },
-                        child: Text('Create tricount', style: TextStyle(color: Colors.white)),
+                        child: Text('Create tricount', style: TextStyle(color: colorScheme.onPrimary)),
                       ),
                     ],
                   ),
@@ -166,7 +201,7 @@ class TricountListPage extends HookConsumerWidget {
                   child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.grey[200],
+                      color: colorScheme.surfaceVariant,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
@@ -176,11 +211,11 @@ class TricountListPage extends HookConsumerWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(t.title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                              Text(t.title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: colorScheme.onSurface)),
                               SizedBox(height: 4),
-                              Text(description, style: TextStyle(color: Colors.black54, fontStyle: FontStyle.italic)),
+                              Text(description, style: TextStyle(color: colorScheme.onSurface.withOpacity(0.7), fontStyle: FontStyle.italic)),
                               SizedBox(height: 2),
-                              Text("by $creatorName", style: TextStyle(color: Colors.black54, fontSize: 12)),
+                              Text("by $creatorName", style: TextStyle(color: colorScheme.onSurface.withOpacity(0.6), fontSize: 12)),
                             ],
                           ),
                         ),

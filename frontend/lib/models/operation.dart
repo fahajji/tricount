@@ -19,6 +19,16 @@ class Operation {
     required this.repartitions,
   });
 
+  factory Operation.fromJsonWhitoutRepartitions(Map<String, dynamic> json) => Operation(
+    id: json['id'],
+    title: json['title'],
+    amount: (json['amount'] as num).toDouble(),
+    operationDate: DateTime.parse(json['operation_date']),
+    initiator: json['initiator'],
+    tricountId: json['tricount_id'],
+    repartitions: [],
+  );
+
   factory Operation.fromJson(Map<String, dynamic> json) => Operation(
     id: json['id'],
     title: json['title'],
