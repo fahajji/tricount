@@ -123,24 +123,6 @@ $$ language plpgsql security definer;
 
 
 
-
-/**************************************************************
-  Function reset
- **************************************************************/
-
-
-create or replace function reset_database()
-    returns void as $$
-begin
-    delete from repartitions;
-    delete from operations;
-    delete from participants;
-    delete from tricounts;
-end;
-$$ language plpgsql security definer;
-
-
-
 /**************************************************************
   Function get_my_tricounts
  **************************************************************/
