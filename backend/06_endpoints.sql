@@ -44,11 +44,20 @@ create type tricount_type as (
                                  created_at date,
                                  creator int,
                                  participants participant_type[],
-                                 operations operation_type[],
-                                 total_expenses numeric,
-                                 my_total numeric
+                                 operations operation_type[]
                              );
 
+create type detailed_tricount_type as (
+                                          id int,
+                                          title text,
+                                          description text,
+                                          created_at timestamp,
+                                          creator int,
+                                          participants participant_type[],
+                                          operations operation_type[],
+                                          total_expenses numeric,
+                                          my_total numeric
+                                      );
 
 
 /**************************************************************
@@ -78,7 +87,7 @@ grant execute on function reset_database() to public;
  **************************************************************/
 
 create or replace function get_my_tricounts()
-    returns setof tricount_type as
+    returns setof detailed_tricount_type as
 $$
 declare
     current_email text := auth.email();
@@ -158,7 +167,7 @@ begin
                          operation_array,
                          total_exp::numeric,
                          my_total::numeric
-                )::tricount_type;
+                )::detailed_tricount_type;
 
         end loop;
 end;
@@ -319,8 +328,7 @@ declare
     v_operations operation_type[] := '{}';
     p int;
     v_existing_participants int[];
-    v_total_expenses numeric := 0;
-    v_my_total numeric := 0;
+
 begin
     if v_email is null then
         raise exception 'authentication required';
@@ -384,9 +392,7 @@ begin
             v_new.created_at,
             v_new.creator,
             v_participants,
-            v_operations,
-            v_total_expenses,  
-            v_my_total        
+            v_operations    
         )::tricount_type;
 end;
 $$ language plpgsql volatile security definer;
@@ -447,7 +453,7 @@ $$ language plpgsql volatile security definer;
 grant execute on function delete_tricount(int) to authenticated;
 
 /**************************************************************
-  Function delete_tricount
+  Function save_operation
  **************************************************************/
 
 create or replace function save_operation(
@@ -463,7 +469,7 @@ create or replace function save_operation(
 $$
 declare
     v_op operations;
-    v_created_at timestamp := now();
+    v_now timestamp := now();
     v_id int := id;
     v_title text := title;
     v_amount numeric := amount;
@@ -477,7 +483,7 @@ begin
 
     if v_id is null or v_id = 0 then
         insert into operations(title, amount, operation_date, tricount_id, initiator, created_at)
-        values (v_title, v_amount, v_operation_date, v_tricount_id, v_initiator, v_created_at)
+        values (v_title, v_amount, v_operation_date, v_tricount_id, v_initiator, v_now)
         returning * into v_op;
     else
         update operations o
@@ -519,11 +525,12 @@ begin
                 from repartitions
                 where operation_id = v_op.id
             )
-           );
+    );
 end;
 $$ language plpgsql volatile security definer;
 
 grant execute on function save_operation(int, text, numeric, date, int, int, jsonb) to authenticated;
+
 
 
 /**************************************************************

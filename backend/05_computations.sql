@@ -1,4 +1,4 @@
--- ============================
+/*-- ============================
 -- Vue de calcul du total de dépense d'un Tricount
 -- ============================
 
@@ -71,3 +71,4 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE;*/
 
+*/

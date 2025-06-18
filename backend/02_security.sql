@@ -174,17 +174,19 @@ grant execute on function is_valid_password to anon;
  Fonction signup
  **************************************************************/
 
---TODO: à implémenter
-
-create or replace function signup(email text, password text, full_name text, iban text)
+create or replace function signup(
+    email text,
+    password text,
+    full_name text,
+    iban text
+)
     returns void
 as
 $$
 begin
-
     if not is_valid_password(password) then
-    raise exception
-        'Password must be at least 8 characters long and contain at least one digit, one uppercase letter, one lowercase letter and one special character';
+        raise exception
+            'Password must be at least 8 characters long and contain at least one digit, one uppercase letter, one lowercase letter and one special character';
     end if;
 
     if not is_email_available(email) then
@@ -192,15 +194,15 @@ begin
 
     elsif not is_full_name_available(full_name) then
         raise exception 'User ''%'' already exists', full_name;
-
     end if;
 
     insert into users (email, password, full_name, iban)
-    values (signup.email, signup.password, signup.full_name, signup.iban);
+    values (email, password, full_name, iban);
 end;
 $$ language plpgsql security definer;
 
 grant execute on function signup to anon;
+
 
 /**************************************************************
  Fonctions utilitaires vàv de la sécurité
