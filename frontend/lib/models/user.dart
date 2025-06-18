@@ -21,6 +21,8 @@ class User {
 
   static String? validateEmail(String? email) {
     if (email == null || email.isEmpty) return 'required';
+    final emailRegex = RegExp(r'^[^@]+@[^@]+\.[^@]+$');
+    if (!emailRegex.hasMatch(email.trim())) return 'invalid email format';
     return null;
   }
 
@@ -50,7 +52,7 @@ class User {
   }
 
   static String? validateIban(String? value) {
-    if (value == null || value.trim().isEmpty) return 'required';
+    if (value == null || value.trim().isEmpty) return null;
 
     final pattern = RegExp(r'^[A-Z]{2}\d{2}(?:\s\d{4}){3}$');
     if (!pattern.hasMatch(value.trim())) return 'invalid IBAN format';
@@ -61,8 +63,15 @@ class User {
 
   static String? validatePassword(String? value) {
     if (value == null || value.isEmpty) return 'required';
+    final regex = RegExp(
+        r'^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{8,}$'
+    );
+    if (!regex.hasMatch(value)) {
+      return 'Password must be at least 8 characters long and contain at least one uppercase letter, one digit, and one special character.';
+    }
     return null;
   }
+
 
   static String? validateConfirmPassword(String? value, String? password) {
     String? passwordError = validatePassword(value);

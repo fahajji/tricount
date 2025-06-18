@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:jwt_decoder/jwt_decoder.dart';
 import 'package:prbd_2425_g01/core/tools/params.dart';
 import 'package:prbd_2425_g01/models/security.dart';
+import 'package:prbd_2425_g01/core/services/user_service.dart';
 
 final securityProvider = AsyncNotifierProvider<SecurityNotifier, String?>(
       () => SecurityNotifier(),
@@ -60,20 +61,31 @@ class SecurityNotifier extends AsyncNotifier<String?> {
   Future<void> signup({
     required String email,
     required String fullName,
-    required String iban,
+    String? iban,
     required String password,
   }) async {
-    state = const AsyncValue.loading();
+    state = const AsyncLoading();
     try {
-      await Security.signup(
+      await UserService.signup(
         email: email,
         fullName: fullName,
-        iban: iban,
+        iban: iban ?? '',
         password: password,
       );
       await login(email, password);
-    } catch (e) {
-      state = AsyncValue.error("Signup failed", StackTrace.current);
+    } catch (e, st) {
+      state = AsyncError("Signup failed: ${e.toString()}", st);
+    }
+
+    try {
+      await UserService.signup(email: email, fullName: fullName, password: password);
+      print('Signup successful');
+      await login(email, password);
+      print('Login after signup successful');
+    } catch (e, st) {
+      print('Signup or login failed: $e');
+      state = AsyncError("Signup failed: ${e.toString()}", st);
     }
   }
+  
 }

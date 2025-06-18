@@ -1,5 +1,4 @@
 import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:prbd_2425_g01/core/tools/validating_text_editing_controller.dart';
@@ -18,6 +17,8 @@ class _SignupPageState extends ConsumerState<SignupPage> {
   late ValidatingTextEditingController _passwordController;
   late ValidatingTextEditingController _confirmPasswordController;
 
+  bool _isSubmitting = false;
+
   @override
   void initState() {
     super.initState();
@@ -25,29 +26,31 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     _emailController = ValidatingTextEditingController(
       validator: User.validateEmail,
       asyncValidator: User.validateEmailUnicity,
-    );
-    _emailController.onAfterValidated = () => setState(() {});
+    )..onAfterValidated = _refresh;
 
     _fullNameController = ValidatingTextEditingController(
       validator: User.validateFullName,
       asyncValidator: User.validateFullNameUnicity,
-    );
-    _fullNameController.onAfterValidated = () => setState(() {});
-
+    )..onAfterValidated = _refresh;
 
     _ibanController = ValidatingTextEditingController(
-      validator: User.validateIban); 
-    _ibanController.onAfterValidated = () => setState(() {});
-    
-    _passwordController =
-        ValidatingTextEditingController(validator: User.validatePassword);
-    _passwordController.onAfterValidated = () => setState(() {});
+      validator: User.validateIban,
+    )..onAfterValidated = _refresh;
+
+    _passwordController = ValidatingTextEditingController(
+      validator: User.validatePassword,
+    )..onAfterValidated = _refresh;
 
     _confirmPasswordController = ValidatingTextEditingController(
-        validator: (value) =>
-            User.validateConfirmPassword(value, _passwordController.text));
-    _confirmPasswordController.onAfterValidated = () => setState(() {});
+      validator: (value) => User.validateConfirmPassword(value, _passwordController.text),
+    )..onAfterValidated = _refresh;
+
+    _passwordController.addListener(() {
+      _confirmPasswordController.validate(); // Revalide si mot de passe change
+    });
   }
+
+  void _refresh() => setState(() {});
 
   @override
   void dispose() {
@@ -59,16 +62,20 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     super.dispose();
   }
 
+  bool get _isFormValid =>
+      _emailController.isValid == true &&
+          _fullNameController.isValid == true &&
+          _passwordController.isValid == true &&
+          _confirmPasswordController.isValid == true;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.blue,
-        title: Text(
+        title: const Text(
           'Signup',
-           style: TextStyle(
-             color: Colors.white,
-           ),
+          style: TextStyle(color: Colors.white),
         ),
       ),
       body: SingleChildScrollView(
@@ -83,22 +90,31 @@ class _SignupPageState extends ConsumerState<SignupPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      _emailFormField(context, (_) => _submitForm(context)),
-                      SizedBox(height: 16),
-                      _fullNameFormField(context, (_) => _submitForm(context)),
-                      SizedBox(height: 16),
-                      _ibanFormField(context, (_) => _submitForm(context)),
-                      SizedBox(height: 16),
-                      _passwordFormField(context, (_) => _submitForm(context)),
-                      SizedBox(height: 16),
-                      _confirmPasswordFormField(context, (_) => _submitForm(context)),
-                      SizedBox(height: 16),
+                      _buildTextField(_emailController, 'Email (*)', TextInputType.emailAddress),
+                      const SizedBox(height: 16),
+                      _buildTextField(_fullNameController, 'Full Name (*)', TextInputType.name),
+                      const SizedBox(height: 16),
+                      _buildTextField(_ibanController, 'IBAN', TextInputType.text),
+                      const SizedBox(height: 16),
+                      _buildTextField(_passwordController, 'Password (*)', TextInputType.visiblePassword, obscure: true),
+                      const SizedBox(height: 16),
+                      _buildTextField(_confirmPasswordController, 'Confirm your password (*)', TextInputType.visiblePassword, obscure: true),
+                      const SizedBox(height: 16),
                     ],
                   ),
                 ),
                 ElevatedButton(
-                  onPressed: () async => await _submitForm(context),
-                  child: Text('Signup'),
+                  onPressed: (_isFormValid && !_isSubmitting)
+                      ? () async => await _submitForm(context)
+                      : null,
+                  child: _isSubmitting
+                      ? const SizedBox(
+                    height: 16,
+                    width: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                      : const Text('Signup'),
+                  
                 ),
               ],
             ),
@@ -108,112 +124,55 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     );
   }
 
-  Widget _emailFormField(
-      BuildContext context, Future<void> Function(String) onFieldSubmitted) {
+  Widget _buildTextField(
+      ValidatingTextEditingController controller,
+      String label,
+      TextInputType type, {
+        bool obscure = false,
+      }) {
     return TextFormField(
-      autofocus: true,
-      controller: _emailController,
+      controller: controller,
       autovalidateMode: AutovalidateMode.onUserInteraction,
-      keyboardType: TextInputType.name,
-      onFieldSubmitted: onFieldSubmitted,
-      decoration: InputDecoration(
-        labelText: 'Email (*)',
-        border: OutlineInputBorder(),
-        errorText: _emailController.errorText,
-      ),
-    );
-  }
-
-  Widget _fullNameFormField(
-      BuildContext context, Future<void> Function(String) onFieldSubmitted) {
-    return TextFormField(
-      autofocus: true,
-      controller: _fullNameController,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
-      keyboardType: TextInputType.name,
-      onFieldSubmitted: onFieldSubmitted,
-      decoration: InputDecoration(
-        labelText: 'Full Name (*)',
-        border: OutlineInputBorder(),
-        errorText: _fullNameController.errorText,
-      ),
-    );
-  }
-
-  Widget _ibanFormField(
-      BuildContext context, Future<void> Function(String) onFieldSubmitted) {
-    return TextFormField(
-      autofocus: true,
-      controller: _ibanController,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
-      keyboardType: TextInputType.name,
-      onFieldSubmitted: onFieldSubmitted,
-      decoration: InputDecoration(
-        labelText: 'IBAN',
-        border: OutlineInputBorder(),
-        errorText: _ibanController.errorText,
-      ),
-    );
-  }
-
-  Widget _passwordFormField(
-      BuildContext context, Future<void> Function(String) onFieldSubmitted) {
-    return TextFormField(
-      controller: _passwordController,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
-      keyboardType: TextInputType.visiblePassword,
-      obscureText: true,
+      keyboardType: type,
+      obscureText: obscure,
       obscuringCharacter: '*',
-      onFieldSubmitted: onFieldSubmitted,
       decoration: InputDecoration(
-        labelText: 'Password (*)',
-        border: OutlineInputBorder(),
-        errorText: _passwordController.errorText,
-      ),
-    );
-  }
-
-  Widget _confirmPasswordFormField(
-      BuildContext context, Future<void> Function(String) onFieldSubmitted) {
-    return TextFormField(
-      controller: _confirmPasswordController,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
-      keyboardType: TextInputType.visiblePassword,
-      obscureText: true,
-      obscuringCharacter: '*',
-      onFieldSubmitted: onFieldSubmitted,
-      decoration: InputDecoration(
-        labelText: 'Confirm your password (*)',
-        border: OutlineInputBorder(),
-        errorText: _confirmPasswordController.errorText,
+        labelText: label,
+        border: const OutlineInputBorder(),
+        errorText: controller.errorText,
       ),
     );
   }
 
   Future<void> _submitForm(BuildContext context) async {
-    if (!await _validateForm()) return;
+    setState(() => _isSubmitting = true);
+    final valid = await _validateForm();
+    if (!valid) {
+      setState(() => _isSubmitting = false);
+      return;
+    }
+
     await ref.read(securityProvider.notifier).signup(
       email: _emailController.text.trim(),
       fullName: _fullNameController.text.trim(),
       iban: _ibanController.text.trim(),
       password: _passwordController.text,
     );
+
     if (context.mounted) {
-      Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+      setState(() => _isSubmitting = false);
+      Navigator.pushNamedAndRemoveUntil(context, '/tricounts', (route) => false);
     }
   }
 
   Future<bool> _validateForm() async {
-    await _emailController.validateAndWait();
-    await _fullNameController.validateAndWait();
-    await _ibanController.validateAndWait();
-    await _passwordController.validateAndWait();
-    await _confirmPasswordController.validateAndWait();
+    await Future.wait([
+      _emailController.validateAndWait(),
+      _fullNameController.validateAndWait(),
+      _ibanController.validateAndWait(),
+      _passwordController.validateAndWait(),
+      _confirmPasswordController.validateAndWait(),
+    ]);
     return _isFormValid;
   }
-
-  bool get _isFormValid =>
-      _emailController.isValid == true &&
-          _passwordController.isValid == true &&
-          _confirmPasswordController.isValid == true;
 }

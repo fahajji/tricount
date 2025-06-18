@@ -265,10 +265,10 @@ class ViewTricountPage extends ConsumerWidget {
                           ),
                         ),
                         SizedBox(height: 4),
-                        Text(
+                        /*Text(
                           '${tricount.myTotal.toStringAsFixed(2)} €\n',
                           style: TextStyle(color: Colors.black),
-                        ),
+                        ),*/
                       ],
                     ),
                     FloatingActionButton(
@@ -297,10 +297,10 @@ class ViewTricountPage extends ConsumerWidget {
                           ),
                         ),
                         SizedBox(height: 4),
-                        Text(
+                        /*Text(
                           '${tricount.totalExpenses.toStringAsFixed(2)} €\n',
                           style: TextStyle(fontSize: 16, color: Colors.black),
-                        ),
+                        ),*/
                       ],
                     ),
                   ],

@@ -7,8 +7,8 @@ class Tricount {
   final DateTime createdAt;
   final int creator;
   final List<Participant> participants;
-  final double totalExpenses; 
-  final double myTotal;       
+  final double? totalExpenses; 
+  final double? myTotal;       
 
   Tricount({
     required this.id,

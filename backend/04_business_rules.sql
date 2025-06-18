@@ -1,4 +1,4 @@
--- ============================
+/*-- ============================
 -- Contraintes Utilisateurs
 -- ============================
 
@@ -149,3 +149,4 @@ EXECUTE FUNCTION validate_initiator_is_participant();
 
 ALTER TABLE repartitions
     ADD CONSTRAINT positive_weight CHECK (weight > 0);
+*/
