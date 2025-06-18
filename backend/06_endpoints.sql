@@ -44,7 +44,9 @@ create type tricount_type as (
                                  created_at date,
                                  creator int,
                                  participants participant_type[],
-                                 operations operation_type[]
+                                 operations operation_type[],
+                                 total_expenses numeric,
+                                 my_total numeric
                              );
 
 create type detailed_tricount_type as (
@@ -87,7 +89,7 @@ grant execute on function reset_database() to public;
  **************************************************************/
 
 create or replace function get_my_tricounts()
-    returns setof detailed_tricount_type as
+    returns setof tricount_type as
 $$
 declare
     current_email text := auth.email();
@@ -96,7 +98,7 @@ declare
     participant_array participant_type[];
     operation_array operation_type[];
     total_exp numeric := 0;
-    my_total numeric := 0;
+    total_user numeric := 0;
 begin
     if current_email is null then
         raise exception 'JWT manquant ou invalide';
@@ -144,14 +146,14 @@ begin
                  ) as op_row;
 
             -- Récupérer total des dépenses via la vue tricount_total_expenses
-            select coalesce(total_exp, 0)
+            select total_expenses
             into total_exp
             from tricount_total_expenses
             where tricount_id = tricount_row.id;
 
             -- Récupérer total dû par l'utilisateur via user_total_expenses
-            select coalesce(my_total, 0)
-            into my_total
+            select my_total
+            into total_user
             from user_total_expenses
             where tricount_id = tricount_row.id
               and user_id = current_user_id;
@@ -166,8 +168,8 @@ begin
                          participant_array,
                          operation_array,
                          total_exp::numeric,
-                         my_total::numeric
-                )::detailed_tricount_type;
+                         total_user::numeric
+                )::tricount_type;
 
         end loop;
 end;
@@ -328,6 +330,8 @@ declare
     v_operations operation_type[] := '{}';
     p int;
     v_existing_participants int[];
+    total_exp numeric := 0;
+    total_user numeric := 0;
 
 begin
     if v_email is null then
@@ -392,7 +396,9 @@ begin
             v_new.created_at,
             v_new.creator,
             v_participants,
-            v_operations    
+            v_operations,
+            total_exp::numeric,
+            total_user::numeric
         )::tricount_type;
 end;
 $$ language plpgsql volatile security definer;

@@ -35,8 +35,6 @@ final tricountByIdProvider = Provider.family<Tricount?, int>((ref, tricountId) {
   );
 });
 
-
-
 Future<void> saveTricount(Tricount tricount) async {
   final error = validateTricount(tricount.title, tricount.description);
   if (error != null) {

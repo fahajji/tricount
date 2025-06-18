@@ -13,6 +13,8 @@ class TricountService {
       },
     );
 
+    print(response.body); // DEBUG
+
     if (response.statusCode == 200) {
       final List data = json.decode(response.body);
       return data.map((e) => Tricount.fromJson(e)).toList();

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:prbd_2425_g01/models/tricount.dart';
 import 'package:prbd_2425_g01/providers/operations_provider.dart';
 import 'package:prbd_2425_g01/providers/tricounts_provider.dart';
 import 'package:prbd_2425_g01/providers/users_provider.dart';
@@ -260,15 +259,14 @@ class ViewTricountPage extends ConsumerWidget {
                         Text(
                           "MY TOTAL",
                           style: TextStyle(
-                            fontWeight: FontWeight.bold,
                             color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                         SizedBox(height: 4),
-                        /*Text(
-                          '${tricount.myTotal.toStringAsFixed(2)} €\n',
-                          style: TextStyle(color: Colors.black),
-                        ),*/
+                        Text(
+                          '${(tricount.myTotal ?? 0).toStringAsFixed(2)} €\n',
+                          style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+                        ),
                       ],
                     ),
                     FloatingActionButton(
@@ -292,15 +290,14 @@ class ViewTricountPage extends ConsumerWidget {
                         Text(
                           "TOTAL EXPENSES",
                           style: TextStyle(
-                            fontWeight: FontWeight.bold,
                             color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                         SizedBox(height: 4),
-                        /*Text(
-                          '${tricount.totalExpenses.toStringAsFixed(2)} €\n',
-                          style: TextStyle(fontSize: 16, color: Colors.black),
-                        ),*/
+                        Text(
+                          '${(tricount.totalExpenses ?? 0).toStringAsFixed(2)} €\n',
+                          style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+                        ),
                       ],
                     ),
                   ],
