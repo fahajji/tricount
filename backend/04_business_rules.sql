@@ -1,4 +1,25 @@
 -- ============================
+-- Fonction qui verifie si l'admin est connecté
+-- ============================
+
+create or replace function is_admin()
+    returns boolean as
+$$
+declare
+    v_email text := auth.email();
+    v_is_admin bool;
+begin
+    select role = 'admin' into v_is_admin
+    from users
+    where email = v_email;
+
+    return v_is_admin;
+end;
+$$ language plpgsql stable security definer;
+
+
+
+-- ============================
 -- Contraintes Utilisateurs
 -- ============================
 
@@ -109,10 +130,10 @@ ALTER TABLE operations
 CREATE OR REPLACE FUNCTION check_operation_date_validity()
     RETURNS TRIGGER AS $$
 DECLARE
-    created_at date;
+    creation_date date;
 BEGIN
-    SELECT created_at INTO created_at FROM tricounts WHERE id = NEW.tricount_id;
-    IF NEW.operation_date < created_at THEN
+    SELECT creation_date INTO creation_date FROM tricounts WHERE id = NEW.tricount_id;
+    IF NEW.operation_date < creation_date THEN
         RAISE EXCEPTION 'Operation date cannot be earlier than tricount creation';
     END IF;
     RETURN NEW;

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:prbd_2425_g01/providers/tricounts_provider.dart';
-import 'package:prbd_2425_g01/providers/users_provider.dart';
+import 'package:prbd_2425_g01/providers/tricount_provider.dart';
+import 'package:prbd_2425_g01/providers/user_provider.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
 import 'package:prbd_2425_g01/core/services/reset_service.dart';
 import 'package:prbd_2425_g01/providers/theme_provider.dart';
