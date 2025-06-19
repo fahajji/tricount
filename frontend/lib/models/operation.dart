@@ -1,4 +1,6 @@
-import 'repartition.dart'; 
+import 'repartition.dart';
+import 'dart:convert';
+
 
 class Operation {
   final int id;
@@ -19,6 +21,35 @@ class Operation {
     required this.repartitions,
   });
 
+  static List<Repartition> _parseRepartitions(dynamic data) {
+    if (data == null) return [];
+
+    try {
+      if (data is Map<String, dynamic>) {
+        // data est une map { "userId": weight, ... }
+        return data.entries.map((e) {
+          return Repartition(user: int.parse(e.key), weight: e.value as int);
+        }).toList();
+      } else if (data is List) {
+        // data est une liste classique [{user: ..., weight: ...}, ...]
+        return data.map((e) => Repartition.fromJson(e)).toList();
+      } else if (data is String) {
+        final decoded = jsonDecode(data);
+        if (decoded is List) {
+          return decoded.map((e) => Repartition.fromJson(e)).toList();
+        } else if (decoded is Map<String, dynamic>) {
+          return decoded.entries.map((e) {
+            return Repartition(user: int.parse(e.key), weight: e.value as int);
+          }).toList();
+        }
+      }
+      return [];
+    } catch (e) {
+      print('Erreur lors du parsing des répartitions : $e');
+      return [];
+    }
+  }
+  
   factory Operation.fromJsonWhitoutRepartitions(Map<String, dynamic> json) => Operation(
     id: json['id'],
     title: json['title'],
@@ -29,17 +60,22 @@ class Operation {
     repartitions: [],
   );
 
-  factory Operation.fromJson(Map<String, dynamic> json) => Operation(
-    id: json['id'],
-    title: json['title'],
-    amount: (json['amount'] as num).toDouble(),
-    operationDate: DateTime.parse(json['operation_date']),
-    initiator: json['initiator'],
-    tricountId: json['tricount_id'],
-    repartitions: (json['repartitions'] as List<dynamic>)
-        .map((e) => Repartition.fromJson(e))
-        .toList(),
-  );
+  factory Operation.fromJson(Map<String, dynamic> json) {
+    try {
+      return Operation(
+        id: json['id'] ?? -1,
+        title: json['title'] ?? 'Untitled',
+        amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+        operationDate: DateTime.tryParse(json['operation_date'] ?? '') ?? DateTime.now(),
+        initiator: json['initiator'] ?? -1,
+        tricountId: json['tricount_id'] ?? -1,
+        repartitions: _parseRepartitions(json['repartitions']),
+      );
+    } catch (e) {
+      print('Erreur dans Operation.fromJson: $e');
+      rethrow;
+    }
+  }
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -51,3 +87,5 @@ class Operation {
     'repartitions': repartitions.map((r) => r.toJson()).toList(),
   };
 }
+
+

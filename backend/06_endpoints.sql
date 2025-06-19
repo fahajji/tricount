@@ -56,22 +56,61 @@ create type tricount_type as (
  **************************************************************/
 
 create or replace function reset_database()
-    returns void as $$
+    returns text as
+$$
 begin
-    alter table participants disable trigger trg_prevent_creator_participation_deletion;
-    alter table participants disable trigger trg_prevent_participant_in_use_deletion;
+    truncate table repartitions, operations, participants, tricounts restart identity cascade;
 
-    delete from repartitions;
-    delete from operations;
-    delete from participants;
-    delete from tricounts;
+    insert into users (id, email, password, full_name, role, iban)
+    values
+        (1, 'boverhaegen@epfc.eu', '', 'Boris', 'basic_user', null),
+        (2, 'bepenelle@epfc.eu', '', 'Benoît', 'basic_user', null),
+        (3, 'xapigeolet@epfc.eu', '', 'Xavier', 'basic_user', null),
+        (4, 'mamichel@epfc.eu', '', 'Marc', 'basic_user', 'BE12 1234 1234 1234'),
+        (5, 'gedielman@epfc.eu', '', 'Geoffrey', 'basic_user', 'BE45 4567 4567 4567'),
+        (9, 'admin@epfc.eu', '', 'Admin', 'admin', null)
+    on conflict (id) do nothing;
 
-    alter table participants enable trigger trg_prevent_creator_participation_deletion;
-    alter table participants enable trigger trg_prevent_participant_in_use_deletion;
+    perform setval('users_id_seq', (select coalesce(max(id), 0) from users));
+
+    insert into tricounts (id, title, description, created_at, creator)
+    values
+        (1, 'Gers 2022', null, '2024-10-10', 1),
+        (2, 'Resto badminton', null, '2024-10-10', 1),
+        (4, 'Vacances', 'A la mer du nord', '2024-10-10', 1);
+
+    perform setval('tricounts_id_seq', (select coalesce(max(id), 0) from tricounts));
+
+    insert into participants (tricount_id, user_id)
+    values
+        (4,2), (4,1), (4,4), (4,3), (2,2), (2,1);
+
+    insert into operations (id, title, amount, operation_date, initiator, created_at, tricount_id)
+    values
+        (1, 'Colruyt', 100, '2024-10-13', 2, '2024-10-13', 4),
+        (2, 'Plein essence', 75, '2024-10-13', 1, '2024-10-13', 4),
+        (3, 'Grosses courses LIDL', 212.47, '2024-10-13', 3, '2024-10-13', 4),
+        (4, 'Apéros', 31.897456217, '2024-10-13', 1, '2024-10-13', 4),
+        (5, 'Boucherie', 25.5, '2024-10-26', 2, '2024-10-26', 4),
+        (6, 'Loterie', 35, '2024-10-26', 1, '2024-10-26', 4);
+
+    perform setval('operations_id_seq', (select coalesce(max(id), 0) from operations));
+
+    insert into repartitions (user_id, operation_id, weight)
+    values
+        (1, 1, 1), (2, 1, 1),
+        (1, 2, 1), (2, 2, 1),
+        (1, 3, 2), (2, 3, 1), (3, 3, 1),
+        (1, 4, 1), (2, 4, 2), (3, 4, 3),
+        (1, 5, 2), (2, 5, 1), (3, 5, 1),
+        (1, 6, 1), (3, 6, 1);
+
+    RETURN 'Database reset successfully';
 end;
-    
 $$ language plpgsql security definer;
+
 grant execute on function reset_database() to public;
+
 
 /**************************************************************
   Function get_my_tricounts
