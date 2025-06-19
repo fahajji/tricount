@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:prbd_2425_g01/models/tricount.dart';
+import 'package:prbd_2425_g01/providers/operation_provider.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
-import 'package:prbd_2425_g01/providers/users_provider.dart';
-import 'package:prbd_2425_g01/core/services/tricount_service.dart';
-import 'package:prbd_2425_g01/providers/tricounts_provider.dart';
+import 'package:prbd_2425_g01/providers/user_provider.dart';
 import 'package:prbd_2425_g01/models/operation.dart';
 
 String formatDate(DateTime date) {
@@ -42,19 +41,22 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
   @override
   void initState() {
     super.initState();
+    print("operation = ${widget.operation}");
+    print("repartitions = ${widget.operation?.repartitions}");
 
     if (isEditing) {
       final op = widget.operation!;
+      amount = op.amount;
       _titleController.text = op.title;
       _amountController.text = op.amount.toString();
       selectedDate = op.operationDate;
       _dateController.text = formatDate(selectedDate);
       paidBy = op.initiator;
-      for (var r in op.repartitions) {
-        ratios[r.userId] = r.weight;
-      }
-    } else {
-      _dateController.text = formatDate(selectedDate);
+      setState(() {
+        for (var r in op.repartitions) {
+          ratios[r.user] = r.weight;
+        }
+      });
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -70,7 +72,6 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
         }
       } catch (e) {
         debugPrint("Erreur récupération userId : $e");
-        // Optionnel : gérer l’erreur, afficher un message, etc.
       }
     });
   }
@@ -92,49 +93,106 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
       appBar: AppBar(
         backgroundColor: Colors.blue,
         title: Text(
-          isEditing ? "Modifier l'opération" : "Ajouter une opération",
+          isEditing ? "Edit Operation" : "Add Operation",
           style: TextStyle(color: Colors.white),
         ),
         iconTheme: IconThemeData(color: Colors.white),
         actions: [
           IconButton(
             icon: Icon(Icons.save, color: Colors.white),
-            onPressed: () async {
-              if (_formKey.currentState!.validate() && paidBy != null && ratios.isNotEmpty) {
-                final token = ref.read(securityProvider).value;
-                if (token == null) {
+            tooltip: 'Save operation',
+              onPressed: () async {
+                if (!_formKey.currentState!.validate()) return;
+
+                final currentUserId = await ref.read(currentUserIdProvider);
+                final tricountId = widget.tricount.id;
+                final title = _titleController.text.trim();
+                final parsedAmount = double.tryParse(_amountController.text.replaceAll(',', '.')) ?? 0;
+                final date = selectedDate;
+                final initiator = paidBy;
+
+                if (initiator == null || ratios.isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text("Utilisateur non authentifié.")),
+                    SnackBar(content: Text("Veuillez remplir tous les champs obligatoires.")),
                   );
                   return;
                 }
 
-                final success = await TricountService.saveOperation(
-                  operationId: widget.operation?.id,
-                  tricountId: widget.tricount.id,
-                  title: _titleController.text.trim(),
-                  amount: amount,
-                  date: selectedDate,
-                  paidBy: paidBy!,
-                  ratios: ratios,
-                  token: token,
-                );
+                try {
+                  final success = await saveOperation(
+                    ref: ref,
+                    operationId: widget.operation?.id,
+                    tricountId: tricountId,
+                    title: title,
+                    amount: parsedAmount,
+                    date: date,
+                    paidBy: initiator,
+                    ratios: ratios,
+                  );
 
-                if (success) {
-                  ref.refresh(tricountsProvider);
+                  ref.invalidate(operationsProvider(tricountId));
                   Navigator.pop(context);
-                } else {
+                } catch (e) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text("Erreur lors de la sauvegarde de l'opération.")),
+                    SnackBar(content: Text("Échec de la sauvegarde de l'opération : $e")),
                   );
                 }
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text("Veuillez remplir tous les champs requis.")),
-                );
               }
-            },
-          )
+          ),
+          if (isEditing)
+            IconButton(
+              icon: Icon(Icons.delete, color: Colors.white),
+              tooltip: 'Delete operation',
+                onPressed: () async {
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      title: Text(
+                        "Confirmation",
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+                      ),
+                      content: Text("Are you sure you want to delete this operation?"),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: Text("Yes", style: TextStyle(color: Colors.blue)),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: Text("No", style: TextStyle(color: Colors.blue)),
+                        ),
+                      ],
+                    ),
+                  );
+
+                  if (confirmed == true && widget.operation != null) {
+                    try {
+                      final auth = ref.read(securityProvider);
+                      if (auth is! AsyncData || auth.value == null) {
+                        throw Exception("Utilisateur non authentifié");
+                      }
+
+                      await deleteOperationById(
+                        ref: ref,
+                        operationId: widget.operation!.id,
+                      );
+
+                      ref.invalidate(operationsProvider(widget.tricount.id));
+
+                      if (context.mounted) {
+                        Navigator.pop(context);
+                      }
+                    } catch (e) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text("Erreur lors de la suppression : $e")),
+                      );
+                    }
+                  }
+                }
+            ),
         ],
       ),
       body: Form(
@@ -144,14 +202,14 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
           children: [
             TextFormField(
               controller: _titleController,
-              decoration: InputDecoration(labelText: 'Titre (*)', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: 'Title (*)', border: OutlineInputBorder()),
               validator: (val) => val == null || val.trim().isEmpty ? 'Requis' : null,
             ),
             SizedBox(height: 16),
             TextFormField(
               controller: _amountController,
               decoration: InputDecoration(
-                labelText: 'Montant (*)',
+                labelText: 'Amount (*)',
                 prefixText: '€ ',
                 border: OutlineInputBorder(),
               ),
@@ -183,7 +241,7 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
                 child: TextFormField(
                   controller: _dateController,
                   decoration: InputDecoration(
-                    labelText: 'Date de l\'opération (*)',
+                    labelText: 'Operation Date (*)',
                     border: OutlineInputBorder(),
                     suffixIcon: Icon(Icons.calendar_today),
                   ),
@@ -193,7 +251,7 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
             SizedBox(height: 16),
             DropdownButtonFormField<int>(
               decoration: InputDecoration(
-                labelText: 'Payé par (*)',
+                labelText: 'Paid by (*)',
                 border: OutlineInputBorder(),
               ),
               value: paidBy,
@@ -203,12 +261,12 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
               onChanged: (val) => setState(() => paidBy = val),
             ),
             SizedBox(height: 24),
-            Text("Répartition", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            Text("From whom?", style: TextStyle(fontSize: 22)),
             Divider(),
-            ...participants.map((p) {
+            ...participants.where((p) => ratios.containsKey(p.id)).map((p) {
               final id = p.id;
               final name = p.fullName;
-              final ratio = ratios[id] ?? 0;
+              final ratio = ratios[id]!;
               final totalRatio = ratios.values.fold<int>(0, (a, b) => a + b);
               final ratioAmount = totalRatio == 0 ? 0.0 : amount * ratio / totalRatio;
 
@@ -221,47 +279,54 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
                   color: Colors.grey.shade100,
                 ),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
+                    // Checkbox + nom
                     Checkbox(
-                      value: ratio > 0,
+                      value: true,
                       onChanged: (checked) {
                         setState(() {
-                          if (checked == true) {
-                            ratios[id] = 1;
-                          } else {
+                          if (checked == false) {
                             ratios.remove(id);
                           }
                         });
                       },
                     ),
-                    Expanded(child: Text(name, style: TextStyle(fontSize: 16))),
-                    if (ratio > 0)
-                      Row(
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Text("${ratio}x", style: TextStyle(fontWeight: FontWeight.bold)),
-                              Text("${ratioAmount.toStringAsFixed(2)} €"),
-                            ],
-                          ),
-                          SizedBox(width: 8),
-                          IconButton(
-                            icon: Icon(Icons.remove),
-                            onPressed: ratio > 1
-                                ? () => setState(() => ratios[id] = ratio - 1)
-                                : null,
-                          ),
-                          IconButton(
-                            icon: Icon(Icons.add),
-                            onPressed: () => setState(() => ratios[id] = ratio + 1),
-                          ),
-                        ],
-                      ),
+                    Expanded(
+                      child: Text(name, style: TextStyle(fontSize: 16)),
+                    ),
+
+                    // Ratio & Montant
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text("$ratio X", style: TextStyle(fontWeight: FontWeight.bold)),
+                        SizedBox(height: 4),
+                        Text("${ratioAmount.toStringAsFixed(2)} €", style: TextStyle(fontSize: 14, color: Colors.grey[700])),
+                      ],
+                    ),
+                    SizedBox(width: 8),
+
+                    // Boutons - +
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: Icon(Icons.remove),
+                          onPressed: ratio > 1
+                              ? () => setState(() => ratios[id] = ratio - 1)
+                              : null,
+                        ),
+                        IconButton(
+                          icon: Icon(Icons.add),
+                          onPressed: () => setState(() => ratios[id] = ratio + 1),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               );
-            }).toList(),
+            })
           ],
         ),
       ),

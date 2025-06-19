@@ -49,19 +49,6 @@ create type tricount_type as (
                                  my_total numeric
                              );
 
-create type detailed_tricount_type as (
-                                          id int,
-                                          title text,
-                                          description text,
-                                          created_at timestamp,
-                                          creator int,
-                                          participants participant_type[],
-                                          operations operation_type[],
-                                          total_expenses numeric,
-                                          my_total numeric
-                                      );
-
-
 /**************************************************************
   Function reset
  **************************************************************/
@@ -94,6 +81,7 @@ $$
 declare
     current_email text := auth.email();
     current_user_id int;
+    is_admin boolean;
     tricount_row record;
     participant_array participant_type[];
     operation_array operation_type[];
@@ -112,11 +100,15 @@ begin
         raise exception 'Utilisateur introuvable pour l''email: %', current_email;
     end if;
 
+    -- Vérifie si l'utilisateur est admin
+    is_admin := is_admin();
+
     for tricount_row in
         select distinct t.id, t.title, t.description, t.created_at, t.creator
         from tricounts t
                  left join participants p on p.tricount_id = t.id
-        where t.creator = current_user_id
+        where is_admin
+           or t.creator = current_user_id
            or p.user_id = current_user_id
         loop
             -- Participants enrichis
@@ -152,13 +144,17 @@ begin
             where tricount_id = tricount_row.id;
 
             -- Récupérer total dû par l'utilisateur via user_total_expenses
-            select my_total
-            into total_user
-            from user_total_expenses
-            where tricount_id = tricount_row.id
-              and user_id = current_user_id;
+            if is_admin then
+                total_user := 0; -- Les admins n'ont pas de total personnel
+            else
+                select my_total
+                into total_user
+                from user_total_expenses
+                where tricount_id = tricount_row.id
+                  and user_id = current_user_id;
+            end if;
 
-            -- Retour du tricount enrichi avec total_expenses et total_due
+            -- Retour du tricount enrichi
             return next (
                          tricount_row.id,
                          tricount_row.title,
@@ -176,7 +172,6 @@ end;
 $$ language plpgsql stable security definer;
 
 grant execute on function get_my_tricounts() to public;
-
 
 
 /**************************************************************
@@ -443,7 +438,7 @@ begin
     end if;
 
     -- Vérifie que l'utilisateur est bien le créateur
-    if v_tricount.creator <> v_user_id then
+    if v_tricount.creator <> v_user_id and not is_admin() then
         raise exception 'access denied'
             using errcode = 'P0001';
     end if;
@@ -522,21 +517,18 @@ begin
             'amount', v_op.amount,
             'operation_date', to_char(v_op.operation_date, 'YYYY-MM-DD'),
             'initiator', v_op.initiator,
+            'tricount_id', v_op.tricount_id,
             'created_at', v_op.created_at,
             'repartitions', (
-                select jsonb_agg(jsonb_build_object(
-                        'user', user_id,
-                        'weight', weight
-                                 ))
-                from repartitions
-                where operation_id = v_op.id
+                select jsonb_object_agg(r.user_id::text, r.weight)
+                from repartitions r
+                where r.operation_id = v_op.id
             )
     );
 end;
 $$ language plpgsql volatile security definer;
 
 grant execute on function save_operation(int, text, numeric, date, int, int, jsonb) to authenticated;
-
 
 
 /**************************************************************
@@ -639,39 +631,7 @@ $$ language plpgsql stable security definer;
 grant execute on function get_tricount_balance(int) to public;
 
 
-/**************************************************************
-  Function get_operations_by_tricount
- **************************************************************/
 
-create or replace function get_operations_by_tricount(p_tricount_id int)
-    returns table (
-                      id int,
-                      title varchar,
-                      amount numeric(10,2),
-                      operation_date date,
-                      initiator int,
-                      created_at date,
-                      tricount_id int
-                  )
-as
-$$
-begin
-    return query
-        select
-            operations.id,
-            operations.title,
-            round(operations.amount::numeric, 2),
-            operations.operation_date,
-            operations.initiator,
-            operations.created_at,
-            operations.tricount_id
-        from operations
-        where operations.tricount_id = p_tricount_id
-        order by operations.operation_date desc;
-end;
-$$ language plpgsql stable security definer;
-
-grant execute on function get_operations_by_tricount(int) to public;
 
 
 

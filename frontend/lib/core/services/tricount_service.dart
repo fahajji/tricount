@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:prbd_2425_g01/models/tricount.dart';
 
-
 class TricountService {
   static Future<List<Tricount>> fetchTricounts(String token) async {
     final response = await http.get(
@@ -12,9 +11,7 @@ class TricountService {
         'Authorization': 'Bearer $token',
       },
     );
-
-    print(response.body); // DEBUG
-
+    
     if (response.statusCode == 200) {
       final List data = json.decode(response.body);
       return data.map((e) => Tricount.fromJson(e)).toList();
@@ -51,16 +48,14 @@ class TricountService {
 
     if (response.statusCode == 200) {
       final data = json.decode(response.body);
-      
       final Map<String, dynamic> tricountJson = (data is List) ? data[0] : data;
-
       return Tricount.fromJson(tricountJson);
     } else {
       final errorBody = json.decode(response.body);
       throw Exception('Erreur ${response.statusCode} : ${errorBody['message'] ?? response.body}');
     }
   }
-  
+
   static Future<bool> saveOperation({
     int? operationId,
     required int tricountId,
@@ -74,10 +69,10 @@ class TricountService {
     final url = Uri.parse('http://localhost:3000/rpc/save_operation');
 
     final body = {
-      "id": 0, 
+      "id": 0,
       "title": title,
       "amount": amount,
-      "operation_date": date.toIso8601String().substring(0,10), 
+      "operation_date": date.toIso8601String().substring(0, 10),
       "tricount_id": tricountId,
       "initiator": paidBy,
       "repartitions": ratios.entries
@@ -121,4 +116,18 @@ class TricountService {
     }
   }
 
+  static String? validateTitle(String? title) => Tricount.validateTitle(title);
+
+  static String? validateDescription(String? description) => Tricount.validateDescription(description);
+
+  static String? validateTricount(String title, String? description) {
+    return validateTitle(title) ?? validateDescription(description);
+  }
+
+  static Future<void> validateAndSaveTricount(Tricount tricount) async {
+    final error = validateTricount(tricount.title, tricount.description);
+    if (error != null) {
+      throw Exception(error);
+    }
+  }
 }

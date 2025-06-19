@@ -2,7 +2,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:prbd_2425_g01/models/user_balance.dart';
 import 'package:prbd_2425_g01/core/services/balance_service.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
-import 'package:prbd_2425_g01/providers/users_provider.dart';
+import 'package:prbd_2425_g01/providers/user_provider.dart';
 
 final balanceProvider = FutureProvider.family<List<UserBalance>, int>((ref, tricountId) async {
   final authState = ref.watch(securityProvider);
