@@ -8,7 +8,7 @@ class ResetService {
       throw Exception("Not authenticated");
     }
 
-    final url = Uri.parse('https://ton-backend.com/reset_database'); // adapte l'URL
+    final url = Uri.parse('http://localhost:3000/rpc/reset_database'); 
 
     final response = await http.post(
       url,
@@ -18,7 +18,7 @@ class ResetService {
       },
     );
 
-    if (response.statusCode != 200) {
+    if (response.statusCode != 200 && response.statusCode != 204) {
       throw Exception("Failed to reset database: ${response.body}");
     }
   }

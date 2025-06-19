@@ -25,20 +25,31 @@ class Operation {
     if (data == null) return [];
 
     try {
-      final list = data is String
-          ? List<Map<String, dynamic>>.from(
-          (jsonDecode(data) as List).map((e) => e as Map<String, dynamic>))
-          : List<Map<String, dynamic>>.from(
-          (data as List).map((e) => Map<String, dynamic>.from(e)));
-
-      return list.map(Repartition.fromJson).toList();
+      if (data is Map<String, dynamic>) {
+        // data est une map { "userId": weight, ... }
+        return data.entries.map((e) {
+          return Repartition(user: int.parse(e.key), weight: e.value as int);
+        }).toList();
+      } else if (data is List) {
+        // data est une liste classique [{user: ..., weight: ...}, ...]
+        return data.map((e) => Repartition.fromJson(e)).toList();
+      } else if (data is String) {
+        final decoded = jsonDecode(data);
+        if (decoded is List) {
+          return decoded.map((e) => Repartition.fromJson(e)).toList();
+        } else if (decoded is Map<String, dynamic>) {
+          return decoded.entries.map((e) {
+            return Repartition(user: int.parse(e.key), weight: e.value as int);
+          }).toList();
+        }
+      }
+      return [];
     } catch (e) {
       print('Erreur lors du parsing des répartitions : $e');
       return [];
     }
   }
-
-
+  
   factory Operation.fromJsonWhitoutRepartitions(Map<String, dynamic> json) => Operation(
     id: json['id'],
     title: json['title'],

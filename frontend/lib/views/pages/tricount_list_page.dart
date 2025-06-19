@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:prbd_2425_g01/providers/reset_provider.dart';
 import 'package:prbd_2425_g01/providers/tricount_provider.dart';
 import 'package:prbd_2425_g01/providers/user_provider.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
@@ -116,13 +117,15 @@ class TricountListPage extends HookConsumerWidget {
 
                         if (confirm == true) {
                           try {
-                            await ResetService.resetDatabase();
+                            await ref.read(resetProvider.future);
                             Navigator.pushNamedAndRemoveUntil(
                               context,
                               '/login',
                                   (route) => false,
                             );
-                          } catch (e) {
+                          } catch (e, stacktrace) {
+                            debugPrint('Reset error: $e');
+                            debugPrint('$stacktrace');
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(content: Text('Reset failed: $e')),
                             );
