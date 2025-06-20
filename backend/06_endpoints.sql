@@ -1,5 +1,4 @@
 drop function if exists get_my_tricounts() cascade;
-
 drop type if exists tricount_type cascade;
 drop type if exists participant_type cascade;
 drop type if exists operation_type cascade;
@@ -94,6 +93,22 @@ begin
 
     perform setval('operations_id_seq', (select coalesce(max(id), 0) from operations));
 
+    insert into repartitions (user_id, operation_id, weight)
+    values (1, 1, 1),
+           (2,1,1),
+           (1,2,1),
+           (2,2,1),
+           (1,3,2),
+           (2,3,1),
+           (3,3,1),
+           (1,4,1),
+           (2,4,2),
+           (3,4,3),
+           (1,5,2),
+           (2,5,1),
+           (3,5,1),
+           (1,6,1),
+           (3,6,1);
 
 
     return '1';
@@ -203,7 +218,7 @@ begin
 end;
 $$ language plpgsql stable security definer;
 
-grant execute on function get_my_tricounts() to public;
+grant execute on function get_my_tricounts() to authenticated;
 
 
 /**************************************************************
@@ -244,7 +259,7 @@ grant execute on function get_user_data() to authenticated;
 
 create or replace function check_email_available(
     email text,
-    user_id int default null  -- paramètre optionnel
+    user_id int default null  
 )
     returns boolean as
 $$
@@ -253,7 +268,7 @@ declare
 begin
     select count(*) into cnt
     from users
-    where users.email = check_email_available.email  -- Désambiguïsation nécessaire
+    where users.email = check_email_available.email  
       and (user_id is null or users.id <> check_email_available.user_id);
 
     return cnt = 0;
@@ -603,7 +618,7 @@ declare
     participant_emails text[];
     caller_email text := auth.email();
 begin
-    -- récupérer email creator
+    -- Récupérer email creator
     select u.email into creator_email
     from tricounts t
              join users u on u.id = t.creator
@@ -613,33 +628,55 @@ begin
         raise exception 'tricount not found';
     end if;
 
-    -- récupérer emails participants
+    -- Récupérer emails participants
     select array_agg(u.email) into participant_emails
     from participants p
              join users u on u.id = p.user_id
     where p.tricount_id = get_tricount_balance.tricount_id;
 
-    -- vérifier l'accès
-    if caller_email is null or (caller_email <> creator_email and not caller_email = any(participant_emails)) then
+    -- Vérifier l'accès, avec admin qui a tous les droits
+    if caller_email is null
+        or (not is_admin() and caller_email <> creator_email and not caller_email = any(participant_emails)) then
         raise exception 'access denied';
     end if;
 
-    -- appeler la fonction de calcul
+    -- Calcul du solde
     return (
         select jsonb_agg(
                        jsonb_build_object(
-                               'user', b.user_id,
-                               'paid', round(b.paid::numeric, 2),
-                               'due', round(b.due::numeric, 2),
-                               'balance', round(b.balance::numeric, 2)
+                               'user', u.id,
+                               'paid', round(coalesce(paid_sum, 0)::numeric, 2),
+                               'due', round(coalesce(due_sum, 0)::numeric, 2),
+                               'balance', round((coalesce(paid_sum, 0) - coalesce(due_sum, 0))::numeric, 2)
                        )
                )
-        from calc_user_balance_for_tricount(tricount_id) b
+        from users u
+                 left join (
+            select o.initiator as user_id, sum(o.amount) as paid_sum
+            from operations o
+            where o.tricount_id = get_tricount_balance.tricount_id
+            group by o.initiator
+        ) paid on paid.user_id = u.id
+                 left join (
+            select r.user_id, sum(r.weight * (o.amount / w.total_weight)) as due_sum
+            from repartitions r
+                     join operations o on o.id = r.operation_id
+                     join (
+                select operation_id, sum(weight) as total_weight
+                from repartitions
+                group by operation_id
+            ) w on w.operation_id = r.operation_id
+            where o.tricount_id = get_tricount_balance.tricount_id
+            group by r.user_id
+        ) due on due.user_id = u.id
+        where exists (
+            select 1 from participants p where p.user_id = u.id and p.tricount_id = get_tricount_balance.tricount_id
+        )
     );
 end;
 $$ language plpgsql stable security definer;
 
-grant execute on function get_tricount_balance(int) to public;
+grant execute on function get_tricount_balance(int) to authenticated;
 
 
 

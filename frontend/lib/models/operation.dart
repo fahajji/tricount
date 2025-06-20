@@ -1,7 +1,6 @@
 import 'repartition.dart';
 import 'dart:convert';
 
-
 class Operation {
   final int id;
   final String title;
@@ -47,7 +46,7 @@ class Operation {
       return [];
     }
   }
-  
+
   factory Operation.fromJsonWhitoutRepartitions(Map<String, dynamic> json) => Operation(
     id: json['id'],
     title: json['title'],
@@ -87,3 +86,29 @@ class Operation {
 }
 
 
+String? validateTitle(String? val) {
+  if (val == null || val.trim().isEmpty) {
+    return 'Required';
+  }
+  if (val.trim().length < 3) {
+    return 'Must be at least 3 characters long';
+  }
+  return null;
+}
+
+
+String? validateAmount(String? val) {
+  final value = double.tryParse(val?.replaceAll(',', '.') ?? '');
+  if (val == null || value == null || value <= 0) return 'Enter a valid amount';
+  return null;
+}
+
+String? validatePaidBy(int? val) {
+  if (val == null) return 'Select a payer';
+  return null;
+}
+
+String? validateDate(DateTime? val) {
+  if (val == null) return 'Date required';
+  return null;
+}

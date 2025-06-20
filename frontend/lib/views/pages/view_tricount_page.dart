@@ -263,7 +263,10 @@ class ViewTricountPage extends ConsumerWidget {
                         const SizedBox(height: 4),
                         Text(
                           '${(tricount.myTotal ?? 0).toStringAsFixed(2)} €\n',
-                          style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ],
                     ),
@@ -294,7 +297,10 @@ class ViewTricountPage extends ConsumerWidget {
                         const SizedBox(height: 4),
                         Text(
                           '${(tricount.totalExpenses ?? 0).toStringAsFixed(2)} €\n',
-                          style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ],
                     ),

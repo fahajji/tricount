@@ -33,7 +33,11 @@ ALTER TABLE users
         ),
     ADD CONSTRAINT valid_iban_format CHECK (
         iban IS NULL OR iban ~ '^[A-Z]{2}[0-9]{2}( ?[0-9]{4}){4}$'
-        );
+        ),
+    ADD CONSTRAINT valid_email_format CHECK (
+        email IS NULL OR trim(lower(email)) ~ '^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$'
+    );
+
 
 -- Index unique sur full_name normalisé 
 CREATE UNIQUE INDEX unique_full_name_normalized
@@ -190,7 +194,7 @@ END;
 $$ LANGUAGE plpgsql;
 
 
---
+--trigger qui vérifie la validité de la date d'une opération
 
 CREATE TRIGGER trg_check_operation_date
     BEFORE INSERT OR UPDATE ON operations
@@ -233,25 +237,6 @@ CREATE TRIGGER trg_validate_initiator
     FOR EACH ROW
 EXECUTE FUNCTION validate_initiator_is_participant();
 
-/*-- Vérifier qu'une opération a au moins une répartition
-CREATE OR REPLACE FUNCTION check_operation_has_repartition()
-    RETURNS TRIGGER AS $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM repartitions
-        WHERE operation_id = NEW.id
-    ) THEN
-        RAISE EXCEPTION 'Operation must have at least one repartition';
-    END IF;
-    RETURN NULL;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE CONSTRAINT TRIGGER check_operation_has_repartition
-    AFTER INSERT ON operations
-    DEFERRABLE INITIALLY DEFERRED
-    FOR EACH ROW
-EXECUTE FUNCTION check_operation_has_repartition();*/
 
 -- ============================
 -- TABLE : repartitions

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:prbd_2425_g01/models/tricount.dart';
+import 'package:prbd_2425_g01/models/operation.dart';
 import 'package:prbd_2425_g01/providers/operation_provider.dart';
 import 'package:prbd_2425_g01/providers/user_provider.dart';
 import 'package:prbd_2425_g01/providers/tricount_provider.dart';
-import 'package:prbd_2425_g01/models/operation.dart';
 
 String formatDate(DateTime date) {
   return "${date.day.toString().padLeft(2, '0')}/"
@@ -54,8 +54,8 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
         visibleParticipantIds.add(r.user);
       }
     } else {
-      selectedDate = DateTime.now(); // 👈 important
-      _dateController.text = formatDate(selectedDate); // 👈 important
+      selectedDate = DateTime.now();
+      _dateController.text = formatDate(selectedDate);
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -69,13 +69,16 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
               visibleParticipantIds.add(p.id);
             }
           });
+        } else if (paidBy == null) {
+          setState(() {
+            paidBy = currentUserId;
+          });
         }
       } catch (e) {
         debugPrint("Erreur récupération userId : $e");
       }
     });
   }
-
 
   @override
   void dispose() {
@@ -87,7 +90,8 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
 
   @override
   Widget build(BuildContext context) {
-    final participants = widget.tricount.participants
+    final theme = Theme.of(context);
+    final participants = List.of(widget.tricount.participants)
       ..sort((a, b) => a.fullName.compareTo(b.fullName));
 
     return Scaffold(
@@ -183,13 +187,14 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
       ),
       body: Form(
         key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         child: ListView(
           padding: EdgeInsets.all(16),
           children: [
             TextFormField(
               controller: _titleController,
               decoration: InputDecoration(labelText: 'Title (*)', border: OutlineInputBorder()),
-              validator: (val) => val == null || val.trim().isEmpty ? 'Requis' : null,
+              validator: validateTitle,
             ),
             SizedBox(height: 16),
             TextFormField(
@@ -204,7 +209,7 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
                 amount = double.tryParse(val.replaceAll(',', '.')) ?? 0;
               }),
               validator: (val) => val == null || double.tryParse(val.replaceAll(',', '.')) == null
-                  ? 'Requis'
+                  ? 'Montant invalide'
                   : null,
             ),
             SizedBox(height: 16),
@@ -251,7 +256,7 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
               validator: (val) => val == null ? 'Sélectionnez un payeur' : null,
             ),
             SizedBox(height: 24),
-            Text("From whom?", style: TextStyle(fontSize: 22)),
+            Text("From whom?", style: theme.textTheme.titleLarge),
             Divider(),
             ...participants.map((p) {
               final id = p.id;
@@ -264,9 +269,9 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
                 margin: EdgeInsets.symmetric(vertical: 6),
                 padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                 decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey.shade300),
+                  border: Border.all(color: theme.dividerColor),
                   borderRadius: BorderRadius.circular(8),
-                  color: Colors.grey.shade100,
+                  color: theme.colorScheme.surfaceVariant.withOpacity(0.2),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
@@ -284,13 +289,13 @@ class _AddEditOperationPageState extends ConsumerState<AddEditOperationPage> {
                         });
                       },
                     ),
-                    Expanded(child: Text(name, style: TextStyle(fontSize: 16))),
+                    Expanded(child: Text(name, style: theme.textTheme.titleSmall)),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text("$ratio X", style: TextStyle(fontWeight: FontWeight.bold)),
                         SizedBox(height: 4),
-                        Text("${ratioAmount.toStringAsFixed(2)} €", style: TextStyle(fontSize: 14, color: Colors.grey[700])),
+                        Text("${ratioAmount.toStringAsFixed(2)} €", style: theme.textTheme.titleSmall),
                       ],
                     ),
                     SizedBox(width: 8),
