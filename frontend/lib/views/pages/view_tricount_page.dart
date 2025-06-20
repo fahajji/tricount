@@ -21,9 +21,10 @@ class ViewTricountPage extends ConsumerWidget {
       error: (e, _) => Center(child: Text('Erreur: $e')),
       data: (tricounts) {
         final tricount = tricounts.firstWhereOrNull((t) => t.id == tricountId);
-
+        
         if (tricount == null) {
-          return const Center(child: Text("Tricount introuvable"));
+          print("Tricount introuvable");
+          return const SizedBox();
         }
 
         final operations = ref.watch(operationsProvider(tricount.id));
@@ -38,8 +39,7 @@ class ViewTricountPage extends ConsumerWidget {
               IconButton(
                 icon: Icon(Icons.refresh, color: colorScheme.onPrimary),
                 onPressed: () {
-                  ref.refresh(operationsProvider(tricount.id));
-                  ref.refresh(usersProvider);
+                  ref.invalidate(tricountsProvider);
                 },
               ),
               IconButton(
@@ -58,11 +58,11 @@ class ViewTricountPage extends ConsumerWidget {
                   final confirm = await showDialog<bool>(
                     context: context,
                     builder: (_) => AlertDialog(
-                      title: const Text('Confirmer la suppression'),
-                      content: const Text('Voulez-vous vraiment supprimer ce tricount ?'),
+                      title: const Text('Confirmation'),
+                      content: const Text('Are you sure you want to delete this operation?'),
                       actions: [
-                        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
-                        TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Supprimer')),
+                        TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Yes')),
+                        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('No')),
                       ],
                     ),
                   );
@@ -73,6 +73,7 @@ class ViewTricountPage extends ConsumerWidget {
                       if (token == null) throw Exception("Non authentifié");
 
                       await TricountService.deleteTricount(id: tricount.id, token: token);
+                      ref.invalidate(tricountsProvider);
 
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('Tricount supprimé')),
@@ -141,6 +142,7 @@ class ViewTricountPage extends ConsumerWidget {
                 padding: const EdgeInsets.all(12.0),
                 child: GestureDetector(
                   onTap: () {
+                    ref.invalidate(tricountsProvider);
                     Navigator.pushNamed(
                       context,
                       '/balance',

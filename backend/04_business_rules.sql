@@ -1,35 +1,30 @@
 -- ============================
--- Fonction qui verifie si l'admin est connecté
+-- FONCTIONS UTILITAIRES
 -- ============================
 
-create or replace function is_admin()
-    returns boolean as
+-- Vérifie si l'utilisateur connecté est admin
+CREATE OR REPLACE FUNCTION is_admin()
+    RETURNS boolean AS
 $$
-declare
+DECLARE
     v_email text := auth.email();
     v_is_admin bool;
-begin
-    select role = 'admin' into v_is_admin
-    from users
-    where email = v_email;
+BEGIN
+    SELECT role = 'admin' INTO v_is_admin
+    FROM users
+    WHERE email = v_email;
 
-    return v_is_admin;
-end;
-$$ language plpgsql stable security definer;
-
-
+    RETURN v_is_admin;
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER;
 
 -- ============================
--- Contraintes Utilisateurs
+-- TABLE : users
 -- ============================
 
--- Index unique sur display_name normalisé
-CREATE UNIQUE INDEX unique_display_name_normalized
-    ON auth.users (LOWER(TRIM(display_name)));
-
--- Contraintes sur la table auth.users
-ALTER TABLE auth.users
-    ADD CONSTRAINT valid_display_name_length CHECK (char_length(display_name) >= 3),
+-- Contraintes
+ALTER TABLE users
+    ADD CONSTRAINT valid_full_name_length CHECK (char_length(trim(full_name)) >= 3),
     ADD CONSTRAINT valid_password_format CHECK (
         char_length(password) >= 8 AND
         password ~ '[A-Z]' AND
@@ -40,47 +35,25 @@ ALTER TABLE auth.users
         iban IS NULL OR iban ~ '^[A-Z]{2}[0-9]{2}( ?[0-9]{4}){4}$'
         );
 
--- ============================
--- Contraintes Tricounts
--- ============================
+-- Index unique sur full_name normalisé (si tu veux)
+CREATE UNIQUE INDEX unique_full_name_normalized
+    ON users (LOWER(TRIM(full_name)));
 
-ALTER TABLE tricounts
-    ADD CONSTRAINT valid_title_length CHECK (char_length(title) >= 3),
-    ADD CONSTRAINT valid_description_length CHECK (description IS NULL OR char_length(description) >= 3);
 
--- Index unique sur (creator, LOWER(TRIM(title)))
-CREATE UNIQUE INDEX unique_title_per_creator_normalized
-    ON tricounts (creator, LOWER(TRIM(title)));
-
--- Valeur par défaut pour created_at
-ALTER TABLE tricounts
-    ALTER COLUMN created_at SET DEFAULT current_date;
-
--- Empêcher la modification du créateur
-CREATE OR REPLACE FUNCTION prevent_tricount_creator_update()
-    RETURNS TRIGGER AS $$
-BEGIN
-    IF OLD.creator <> NEW.creator THEN
-        RAISE EXCEPTION 'Cannot change tricount creator';
-    END IF;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER trg_prevent_tricount_creator_update
-    BEFORE UPDATE ON tricounts
-    FOR EACH ROW
-EXECUTE FUNCTION prevent_tricount_creator_update();
 
 -- ============================
--- Contraintes Participations
+-- TABLE : participants
 -- ============================
+
+-- Empêcher doublons
+ALTER TABLE participants
+    ADD CONSTRAINT participants_tricount_user_unique UNIQUE (tricount_id, user_id);
 
 -- Empêcher suppression de la participation du créateur
 CREATE OR REPLACE FUNCTION prevent_creator_participation_deletion()
     RETURNS TRIGGER AS $$
 DECLARE
-    creator_id int;
+    creator_id INT;
 BEGIN
     SELECT creator INTO creator_id FROM tricounts WHERE id = OLD.tricount_id;
     IF OLD.user_id = creator_id THEN
@@ -118,9 +91,43 @@ CREATE TRIGGER trg_prevent_participant_in_use_deletion
 EXECUTE FUNCTION prevent_participant_in_use_deletion();
 
 -- ============================
--- Contraintes Dépenses
+-- TABLE : tricounts
 -- ============================
 
+-- Contraintes
+ALTER TABLE tricounts
+    ADD CONSTRAINT valid_title_length CHECK (char_length(title) >= 3),
+    ADD CONSTRAINT valid_description_length CHECK (description IS NULL OR char_length(description) >= 3);
+
+-- Index unique (titre par créateur, normalisé)
+CREATE UNIQUE INDEX unique_title_per_creator_normalized
+    ON tricounts (creator, LOWER(TRIM(title)));
+
+-- Valeur par défaut pour created_at
+ALTER TABLE tricounts
+    ALTER COLUMN created_at SET DEFAULT current_date;
+
+-- Empêcher modification du créateur
+CREATE OR REPLACE FUNCTION prevent_tricount_creator_update()
+    RETURNS TRIGGER AS $$
+BEGIN
+    IF OLD.creator <> NEW.creator THEN
+        RAISE EXCEPTION 'Cannot change tricount creator';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_prevent_tricount_creator_update
+    BEFORE UPDATE ON tricounts
+    FOR EACH ROW
+EXECUTE FUNCTION prevent_tricount_creator_update();
+
+-- ============================
+-- TABLE : operations
+-- ============================
+
+-- Contraintes
 ALTER TABLE operations
     ADD CONSTRAINT valid_operation_title CHECK (char_length(title) >= 3),
     ADD CONSTRAINT positive_amount CHECK (amount >= 0.01),
@@ -130,7 +137,7 @@ ALTER TABLE operations
 CREATE OR REPLACE FUNCTION check_operation_date_validity()
     RETURNS TRIGGER AS $$
 DECLARE
-    creation_date date;
+    creation_date DATE;
 BEGIN
     SELECT creation_date INTO creation_date FROM tricounts WHERE id = NEW.tricount_id;
     IF NEW.operation_date < creation_date THEN
@@ -164,9 +171,30 @@ CREATE TRIGGER trg_validate_initiator
     FOR EACH ROW
 EXECUTE FUNCTION validate_initiator_is_participant();
 
+/*-- Vérifier qu'une opération a au moins une répartition
+CREATE OR REPLACE FUNCTION check_operation_has_repartition()
+    RETURNS TRIGGER AS $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM repartitions
+        WHERE operation_id = NEW.id
+    ) THEN
+        RAISE EXCEPTION 'Operation must have at least one repartition';
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE CONSTRAINT TRIGGER check_operation_has_repartition
+    AFTER INSERT ON operations
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW
+EXECUTE FUNCTION check_operation_has_repartition();*/
+
 -- ============================
--- Contraintes Répartition
+-- TABLE : repartitions
 -- ============================
 
+-- Contraintes
 ALTER TABLE repartitions
     ADD CONSTRAINT positive_weight CHECK (weight > 0);

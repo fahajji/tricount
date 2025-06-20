@@ -26,12 +26,10 @@ class Operation {
 
     try {
       if (data is Map<String, dynamic>) {
-        // data est une map { "userId": weight, ... }
         return data.entries.map((e) {
           return Repartition(user: int.parse(e.key), weight: e.value as int);
         }).toList();
       } else if (data is List) {
-        // data est une liste classique [{user: ..., weight: ...}, ...]
         return data.map((e) => Repartition.fromJson(e)).toList();
       } else if (data is String) {
         final decoded = jsonDecode(data);

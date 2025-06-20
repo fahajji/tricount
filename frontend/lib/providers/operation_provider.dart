@@ -59,6 +59,7 @@ Future<void> deleteOperationById({
     operationId: operationId,
     token: token,
   );
+  ref.invalidate(tricountsProvider);
 }
 
 Future<Operation?> saveOperation({
@@ -90,6 +91,7 @@ Future<Operation?> saveOperation({
     token: token,
   );
 }
+
 
 
 
