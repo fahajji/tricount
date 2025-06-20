@@ -25,7 +25,7 @@ De plus, certains triggers provoquent des erreurs ou des comportements inattendu
 
 ### Liste des fonctionnalités supplémentaires
 
-Aucune
+Aucune.
 
 ### Divers
 
