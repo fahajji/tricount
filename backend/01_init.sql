@@ -8,6 +8,7 @@ set search_path to public, auth;
 
 /*
  Supprime tout ce qui a été créé précédemment
+ 
  */
 
 -- permet de revenir au rôle de la connexion, au cas où on aurait pris un autre rôle
