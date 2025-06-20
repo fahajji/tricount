@@ -11,7 +11,7 @@ create table tricounts
     id              serial primary key,
     title           varchar(256) not null,
     description     varchar(512) null,
-    created_at      date not null,
+    created_at      timestamp not null,
     creator         int not null    
 );
 
@@ -38,11 +38,10 @@ create table operations
     amount          float not null,
     operation_date  date not null,
     initiator       int not null,
-    created_at      date not null,
+    created_at      timestamp not null,
     tricount_id     int not null,
     foreign key (tricount_id) references tricounts(id) on delete cascade,
     foreign key (initiator) references users(id) on delete cascade
-
 
 );
 
