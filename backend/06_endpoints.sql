@@ -41,7 +41,7 @@ create type tricount_type as (
                                  id int,
                                  title text,
                                  description text,
-                                 created_at date,
+                                 created_at timestamp,
                                  creator int,
                                  participants participant_type[],
                                  operations operation_type[],
@@ -75,9 +75,9 @@ begin
 
     insert into tricounts (id, title, description, created_at, creator)
     values
-        (1, 'Gers 2022', null, '2024-10-10', 1),
-        (2, 'Resto badminton', null, '2024-10-10', 1),
-        (4, 'Vacances', 'A la mer du nord', '2024-10-10', 1);
+        (1, 'Gers 2022', null, '2024-10-10T18:42:24', 1),
+        (2, 'Resto badminton', null, '2024-10-10T19:25:10', 1),
+        (4, 'Vacances', 'A la mer du nord', '2024-10-10T19:31:09', 1);
 
     perform setval('tricounts_id_seq', (select coalesce(max(id), 0) from tricounts));
 
@@ -87,23 +87,16 @@ begin
 
     insert into operations (id, title, amount, operation_date, initiator, created_at, tricount_id)
     values
-        (1, 'Colruyt', 100, '2024-10-13', 2, '2024-10-13', 4),
-        (2, 'Plein essence', 75, '2024-10-13', 1, '2024-10-13', 4),
-        (3, 'Grosses courses LIDL', 212.47, '2024-10-13', 3, '2024-10-13', 4),
-        (4, 'Apéros', 31.897456217, '2024-10-13', 1, '2024-10-13', 4),
-        (5, 'Boucherie', 25.5, '2024-10-26', 2, '2024-10-26', 4),
-        (6, 'Loterie', 35, '2024-10-26', 1, '2024-10-26', 4);
+        (1, 'Colruyt', 100, '2024-10-13', 2, '2024-10-13T19:09:18', 4),
+        (2, 'Plein essence', 75, '2024-10-13', 1, '2024-10-13T20:10:41', 4),
+        (3, 'Grosses courses LIDL', 212.47, '2024-10-13', 3, '2024-10-13T21:23:49', 4),
+        (4, 'Apéros', 31.897456217, '2024-10-13', 1, '2024-10-13T23:51:20', 4),
+        (5, 'Boucherie', 25.5, '2024-10-26', 2, '2024-10-26T09:59:56', 4),
+        (6, 'Loterie', 35, '2024-10-26', 1, '2024-10-26T10:02:24', 4);
 
     perform setval('operations_id_seq', (select coalesce(max(id), 0) from operations));
 
-    insert into repartitions (user_id, operation_id, weight)
-    values
-        (1, 1, 1), (2, 1, 1),
-        (1, 2, 1), (2, 2, 1),
-        (1, 3, 2), (2, 3, 1), (3, 3, 1),
-        (1, 4, 1), (2, 4, 2), (3, 4, 3),
-        (1, 5, 2), (2, 5, 1), (3, 5, 1),
-        (1, 6, 1), (3, 6, 1);
+
 
     return '1';
 end;
@@ -605,7 +598,7 @@ declare
     participant_emails text[];
     caller_email text := auth.email();
 begin
-    -- Récupérer email creator
+    -- récupérer email creator
     select u.email into creator_email
     from tricounts t
              join users u on u.id = t.creator
@@ -615,49 +608,28 @@ begin
         raise exception 'tricount not found';
     end if;
 
-    -- Récupérer emails participants
+    -- récupérer emails participants
     select array_agg(u.email) into participant_emails
     from participants p
              join users u on u.id = p.user_id
     where p.tricount_id = get_tricount_balance.tricount_id;
 
-    -- Vérifier l'accès
+    -- vérifier l'accès
     if caller_email is null or (caller_email <> creator_email and not caller_email = any(participant_emails)) then
         raise exception 'access denied';
     end if;
 
-    -- Calcul du solde
+    -- appeler la fonction de calcul
     return (
         select jsonb_agg(
                        jsonb_build_object(
-                               'user', u.id,
-                               'paid', round(coalesce(paid_sum, 0)::numeric, 2),
-                               'due', round(coalesce(due_sum, 0)::numeric, 2),
-                               'balance', round((coalesce(paid_sum, 0) - coalesce(due_sum, 0))::numeric, 2)
+                               'user', b.user_id,
+                               'paid', round(b.paid::numeric, 2),
+                               'due', round(b.due::numeric, 2),
+                               'balance', round(b.balance::numeric, 2)
                        )
                )
-        from users u
-                 left join (
-            select o.initiator as user_id, sum(o.amount) as paid_sum
-            from operations o
-            where o.tricount_id = get_tricount_balance.tricount_id
-            group by o.initiator
-        ) paid on paid.user_id = u.id
-                 left join (
-            select r.user_id, sum(r.weight * (o.amount / w.total_weight)) as due_sum
-            from repartitions r
-                     join operations o on o.id = r.operation_id
-                     join (
-                select operation_id, sum(weight) as total_weight
-                from repartitions
-                group by operation_id
-            ) w on w.operation_id = r.operation_id
-            where o.tricount_id = get_tricount_balance.tricount_id
-            group by r.user_id
-        ) due on due.user_id = u.id
-        where exists (
-            select 1 from participants p where p.user_id = u.id and p.tricount_id = get_tricount_balance.tricount_id
-        )
+        from calc_user_balance_for_tricount(tricount_id) b
     );
 end;
 $$ language plpgsql stable security definer;
@@ -698,6 +670,7 @@ end;
 $$ language plpgsql stable security definer;
 
 grant execute on function get_operations_by_tricount(int) to public;
+
 
 
 
