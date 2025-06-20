@@ -1,0 +1,77 @@
+@startuml
+left to right direction
+
+skinparam class {
+  BackgroundColor #F9FBFF
+  ArrowColor #444444
+  BorderColor #BBBBBB
+  FontSize 12
+  FontName "Helvetica"
+}
+skinparam linetype ortho
+
+!define table(x) class x << (T,#DDEEFF) >>
+!define primaryKey(x) <u>x</u>
+
+
+' === Tables principales ===
+
+table(Utilisateurs) {
+  courriel : varchar(256)
+  mot_de_passe_haché : varchar(512)
+  nom_complet : varchar(256)
+  rôle : enum('utilisateur', 'administrateur')
+  iban : varchar(256)
+  primaryKey(id) : int(11)
+}
+
+
+table(Tricounts) {
+  titre : varchar(256)
+  description : varchar(1024)
+  créé_le : datetime
+  créateur : int(11)
+  primaryKey(id) : int(11)
+}
+
+
+' === Tables de relation ===
+
+table(Participations) {
+  tricount : int(11)
+  utilisateur : int(11)
+}
+
+
+table(Répartitions) {
+  poids : int(11)
+  dépense : int(11)
+  utilisateur : int(11)
+}
+
+
+' === Transactions ===
+
+table(Dépenses) {
+  titre : varchar(256)
+  tricount : int(11)
+  montant : double
+  date_opération : date
+  initiateur : int(11)
+  créé_le : datetime
+  primaryKey(id) : int(11)
+}
+
+
+' === Relations ===
+
+Utilisateurs ||--o{ Tricounts : "crée"
+Utilisateurs ||--o{ Participations : "participe à"
+Utilisateurs ||--o{ Dépenses : "initie"
+Utilisateurs ||--o{ Répartitions : "bénéficie"
+
+Tricounts ||--o{ Participations : "comprend"
+Tricounts ||--o{ Dépenses : "contient"
+Dépenses ||--o{ Répartitions : "est répartie en"
+
+@enduml

@@ -77,30 +77,47 @@ create or replace function
     login(email text, password text) returns auth.jwt_token as
 $$
 declare
-    role   name;
-    result auth.jwt_token;
+    role       name;
+    user_id    integer;
+    full_name  text;
+    result     auth.jwt_token;
 begin
-    -- check email and password
-    if not exists(select *
-                  from users
-                  where users.email = login.email
-                    and users.password = auth.crypt(login.password, users.password)) then
+    -- Vérifie email et mot de passe
+    if not exists(
+        select *
+        from users
+        where users.email = login.email
+          and users.password = auth.crypt(login.password, users.password)
+    ) then
         raise invalid_password using message = 'invalid user or password';
     end if;
 
-    select users.role from users where users.email = login.email into role;
+    -- Récupère les infos utilisateur
+    select users.role, users.id, users.full_name
+    into role, user_id, full_name
+    from users
+    where users.email = login.email;
 
-    select auth.sign(row_to_json(r), '94VEF6BGSV4MHACYQYWYZZXILQR7412Z') as token
-    from (select role                                              as role,
-                 email                                             as sub,
-                 -- valid for 24 hours
-                 extract(epoch from now())::integer + 24 * 60 * 60 as exp) r
+    -- Crée le token
+    select auth.sign(
+                   row_to_json(r),
+                   '94VEF6BGSV4MHACYQYWYZZXILQR7412Z'
+           ) as token
+    from (
+             select role                                              as role,
+                    email                                             as sub,
+                    full_name                                         as full_name,
+                    user_id                                           as user_id,
+                    extract(epoch from now())::integer + 24 * 60 * 60 as exp
+         ) r
     into result;
+
     return result;
 end;
 $$ language plpgsql security definer;
 
 grant execute on function login to anon;
+
 
 /**************************************************************
  Fonction qui permet de vérifier si un email est disponible
@@ -116,10 +133,75 @@ $$ language plpgsql security definer;
 grant execute on function is_email_available to anon;
 
 /**************************************************************
+ Fonction qui permet de vérifier si un full_name est disponible
+ **************************************************************/
+
+create or replace function is_full_name_available(full_name text) returns boolean as
+$$
+begin
+    return not exists(select 1 from users where users.full_name = is_full_name_available.full_name);
+end
+$$ language plpgsql security definer;
+
+grant execute on function is_full_name_available to anon;
+
+/**************************************************************
+ Fonction qui permet de vérifier le mot de passe
+ **************************************************************/
+
+create or replace function is_valid_password(password text)
+    returns boolean as
+$$
+begin
+    if password is null
+        or length(password) < 8
+        or password !~ '[0-9]'
+        or password !~ '[A-Z]'
+        or password !~ '[a-z]'
+        or password !~ '[^a-zA-Z0-9]' then
+        return false;
+    end if;
+
+    return true;
+end;
+$$ language plpgsql security definer;
+
+grant execute on function is_valid_password to anon;
+
+    
+/**************************************************************
  Fonction signup
  **************************************************************/
 
---TODO: à implémenter
+create or replace function signup(
+    email text,
+    password text,
+    full_name text,
+    iban text
+)
+    returns void
+as
+$$
+begin
+    if not is_valid_password(password) then
+        raise exception
+            'Password must be at least 8 characters long and contain at least one digit, one uppercase letter, one lowercase letter and one special character';
+    end if;
+
+    if not is_email_available(email) then
+        raise exception 'User ''%'' already exists', email;
+
+    elsif not is_full_name_available(full_name) then
+        raise exception 'User ''%'' already exists', full_name;
+    end if;
+
+    insert into users (email, password, full_name, iban)
+    values (email, password, full_name, iban);
+end;
+$$ language plpgsql security definer;
+
+grant execute on function signup to anon;
+
 
 /**************************************************************
  Fonctions utilitaires vàv de la sécurité
@@ -134,6 +216,18 @@ create or replace function auth.email()
 $$
 begin
     return current_setting('request.jwt.claims', true)::json ->> 'sub';
+end;
+$$ language plpgsql;
+
+/*
+ Retourne l'id de l'utilisateur connecté via JWT
+ */
+
+create or replace function auth.id()
+    returns int as
+$$
+begin
+    return current_setting('request.jwt.claims', true)::json ->> 'user_id';
 end;
 $$ language plpgsql;
 
@@ -210,14 +304,15 @@ create or replace function auth.login_for_test(email text) returns void as
 $$
 declare
     role text;
+    user_id int;
 begin
     if not exists(select 1 from users u where u.email = login_for_test.email) then
         raise exception 'User ''%'' does not exist', email;
     end if;
-    select m.role from users m where m.email = login_for_test.email into role;
+    select m.role, m.id from users m where m.email = login_for_test.email into role, user_id;
     execute 'set session role to ' || role;
     -- true = pour la transaction, false = pour la session
-    perform set_config('request.jwt.claims', concat('{"role": "', role, '", "sub": "', email, '"}'), false);
+    perform set_config('request.jwt.claims', concat('{"role": "', role, '", "sub": "', email,'", "user_id": "', user_id, '"}'), false);
 end
 $$ language plpgsql;
 
@@ -238,6 +333,7 @@ grant execute on function auth.login_anonymously_for_test() to anon;
 grant execute on function auth.login_for_test(text) to anon;
 grant execute on function auth.logout_for_test() to anon;
 grant execute on function auth.email() to anon;
+grant execute on function auth.id() to anon;
 grant execute on function auth.role() to anon;
 
 /**************************************************************
@@ -262,13 +358,13 @@ select login('bepenelle@epfc.eu', 'Password1,'); -- OK
 -- select login('bepenelle@epfc.eu', 'xxx'); -- KO: mauvais mot de passe
 
 select auth.login_anonymously_for_test();
-select current_user, auth.email(), auth.role();
+select current_user, auth.email(), auth.role(), auth.id();
 select auth.logout_for_test();
 
 select auth.login_for_test('bepenelle@epfc.eu');
-select current_user, auth.email(), auth.role();
+select current_user, auth.email(), auth.role(), auth.id();
 select auth.logout_for_test();
 
 select auth.login_for_test('admin@epfc.eu');
-select current_user, auth.email(), auth.role();
+select current_user, auth.email(), auth.role(), auth.id();
 select auth.logout_for_test();
