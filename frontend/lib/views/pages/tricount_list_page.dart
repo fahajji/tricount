@@ -4,7 +4,6 @@ import 'package:prbd_2425_g01/providers/reset_provider.dart';
 import 'package:prbd_2425_g01/providers/tricount_provider.dart';
 import 'package:prbd_2425_g01/providers/user_provider.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
-import 'package:prbd_2425_g01/core/services/reset_service.dart';
 import 'package:prbd_2425_g01/providers/theme_provider.dart';
 
 class TricountListPage extends HookConsumerWidget {

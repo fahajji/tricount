@@ -83,7 +83,7 @@ begin
 
     insert into participants (tricount_id, user_id)
     values
-        (4,2), (4,1), (4,4), (4,3), (2,2), (2,1);
+        (4,2), (4,1), (4,4), (4,3), (2,2), (2,1),(1,1);
 
     insert into operations (id, title, amount, operation_date, initiator, created_at, tricount_id)
     values
@@ -105,7 +105,7 @@ begin
         (1, 5, 2), (2, 5, 1), (3, 5, 1),
         (1, 6, 1), (3, 6, 1);
 
-    RETURN 'Database reset successfully';
+    return '1';
 end;
 $$ language plpgsql security definer;
 

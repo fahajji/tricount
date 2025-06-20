@@ -27,7 +27,6 @@ create table users
     email     varchar(256) not null,
     password  varchar(512) not null,
     full_name varchar(256) not null,
-        check (length(trim(full_name)) >= 3),
     iban      varchar(256) null,
     role      role_type    not null default 'basic_user'
 );

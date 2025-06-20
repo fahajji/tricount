@@ -3,7 +3,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:prbd_2425_g01/models/tricount.dart';
 import 'package:prbd_2425_g01/core/services/tricount_service.dart';
 import 'package:prbd_2425_g01/providers/security_provider.dart';
-import 'package:prbd_2425_g01/providers/users_provider.dart';
+import 'package:prbd_2425_g01/providers/tricount_provider.dart';
+import 'package:prbd_2425_g01/providers/user_provider.dart';
 
 class AddEditTricountPage extends ConsumerStatefulWidget {
   final Tricount? initialTricount;
@@ -32,8 +33,9 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
     _titleController = TextEditingController(text: widget.initialTricount?.title ?? '');
     _descriptionController = TextEditingController(text: widget.initialTricount?.description ?? '');
 
+    // Initialize errors based on initial text (title is required)
     _titleError = (_titleController.text.trim().isEmpty) ? 'required' : null;
-    _descriptionError = null;
+    _descriptionError = null; // Description is optional
 
     _loadUsersAndInitParticipants();
 
@@ -82,7 +84,7 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
       if (token == null) return;
 
       final fullName = ref.read(securityProvider.notifier).fullName;
-      if (fullName == null) throw Exception("Nom de l'utilisateur introuvable");
+      if (fullName == null) throw Exception("User name not found");
 
       final userMap = await ref.read(usersProvider.future);
 
@@ -90,23 +92,33 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
         currentUser = fullName;
         allUsers = Map.of(userMap);
 
-        if (widget.initialTricount != null) {
-          // Initialise participants avec les participants du tricount
-          participants = widget.initialTricount!.participants.map((p) => p.fullName).toList();
+        // Use a Set to avoid duplicates, and add creator only once
+        Set<String> tempParticipants = {};
 
-          // Assure que le currentUser est en premier dans la liste
-          if (!participants.contains(fullName)) {
-            participants.insert(0, fullName);
-          } else if (participants[0] != fullName) {
-            participants.remove(fullName);
-            participants.insert(0, fullName);
+        // Add current user first
+        tempParticipants.add(fullName);
+
+        // Add existing participants from the tricount (if editing)
+        if (widget.initialTricount != null) {
+          for (var p in widget.initialTricount!.participants) {
+            if (p.fullName != fullName) {
+              tempParticipants.add(p.fullName);
+            }
           }
-        } else {
-          participants = [fullName];
+        }
+
+        participants = tempParticipants.toList();
+
+        // Sort participants except the creator who stays first
+        if (participants.length > 1) {
+          final creator = participants[0];
+          final others = participants.sublist(1);
+          others.sort((a, b) => a.compareTo(b));
+          participants = [creator, ...others];
         }
       });
     } catch (e) {
-      debugPrint('Erreur de chargement des utilisateurs: $e');
+      debugPrint('Error loading users: $e');
     }
   }
 
@@ -117,7 +129,7 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
 
     if (token == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Utilisateur non authentifié")),
+        const SnackBar(content: Text("User not authenticated")),
       );
       return;
     }
@@ -126,7 +138,7 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
     _validateDescription();
 
     if (_titleError != null || _descriptionError != null) {
-      return; // erreurs présentes, ne pas sauvegarder
+      return;
     }
 
     setState(() {
@@ -134,7 +146,20 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
     });
 
     try {
-      final participantIds = await _fetchParticipantIds(participants);
+      // Defensive: Ensure currentUser is only once in participants, at index 0
+      participants.removeWhere((p) => p == currentUser);
+      participants.insert(0, currentUser!);
+
+      // Remove duplicates while preserving order
+      final seen = <String>{};
+      final uniqueParticipants = <String>[];
+      for (final p in participants) {
+        if (seen.add(p)) {
+          uniqueParticipants.add(p);
+        }
+      }
+
+      final participantIds = await _fetchParticipantIds(uniqueParticipants);
       final tricountId = widget.initialTricount?.id ?? 0;
 
       final savedTricount = await TricountService.saveTricount(
@@ -144,6 +169,8 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
         participants: participantIds,
         token: token,
       );
+
+      ref.invalidate(tricountsProvider);
 
       setState(() {
         _saving = false;
@@ -159,7 +186,7 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
         _saving = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erreur lors de la sauvegarde: $e')),
+        SnackBar(content: Text('Error saving tricount: $e')),
       );
     }
   }
@@ -170,7 +197,7 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
 
     return names.map((name) {
       if (!nameToId.containsKey(name)) {
-        throw Exception('Nom introuvable: $name');
+        throw Exception('Name not found: $name');
       }
       return nameToId[name]!;
     }).toList();
@@ -186,12 +213,9 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
     final isEditing = widget.initialTricount != null;
     final hasErrors = (_titleError != null || _descriptionError != null);
 
-    // Variable pour gérer la valeur sélectionnée dans Dropdown (pour reset après ajout)
-    String? dropdownValue;
-
     return Scaffold(
       appBar: AppBar(
-        title: Text(isEditing ? 'Modifier un Tricount' : 'Ajouter un Tricount', style: const TextStyle(color: Colors.white)),
+        title: Text(isEditing ? 'Edit Tricount' : 'Add Tricount', style: const TextStyle(color: Colors.white)),
         backgroundColor: Colors.blue,
         actions: [
           IconButton(
@@ -203,7 +227,7 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
             )
                 : const Icon(Icons.save, color: Colors.white),
             onPressed: (_saving || hasErrors) ? null : _saveTricount,
-            tooltip: 'Enregistrer',
+            tooltip: 'Save',
           )
         ],
       ),
@@ -218,7 +242,7 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
               TextFormField(
                 controller: _titleController,
                 decoration: InputDecoration(
-                  labelText: 'Titre',
+                  labelText: 'Title',
                   errorText: _titleError,
                   border: OutlineInputBorder(
                     borderSide: BorderSide(color: _titleError != null ? Colors.red : Colors.grey),
@@ -241,7 +265,6 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
                     borderSide: BorderSide(color: _descriptionError != null ? Colors.red : Colors.blue),
                   ),
                 ),
-                maxLines: 3,
               ),
               const SizedBox(height: 20),
               const Text('Participants', style: TextStyle(fontSize: 18)),
@@ -272,10 +295,10 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 decoration: const InputDecoration(
-                  hintText: 'Ajouter un participant',
+                  hintText: 'Add a new Participant',
                   border: OutlineInputBorder(),
                 ),
-                value: null, // Toujours null pour forcer affichage hintText
+                value: null,
                 items: availableUsers
                     .map((entry) => DropdownMenuItem<String>(
                   value: entry.value,
@@ -285,6 +308,7 @@ class _AddEditTricountPageState extends ConsumerState<AddEditTricountPage> {
                 onChanged: (val) {
                   if (val != null && !participants.contains(val)) {
                     setState(() {
+                      // Insert after creator at index 1
                       participants.insert(1, val);
                     });
                   }
